@@ -9,7 +9,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +36,7 @@ jobs:
       - name: Chromium and WebKit end-to-end tests
         run: |
           suite_status=0
-          for suite in browser_test running_browser_test drills_browser_test intervals_browser_test; do
+          for suite in browser_test running_browser_test drills_browser_test intervals_browser_test update_v38_browser_test; do
             python "tests/$suite.py" || suite_status=1
           done
           exit "$suite_status"
@@ -46,6 +46,7 @@ jobs:
           if [ -f test-results/browser-results.json ]; then cat test-results/browser-results.json; fi
           if [ -f test-results/running-v35-results.json ]; then cat test-results/running-v35-results.json; fi
           if [ -f test-results/drills-results.json ]; then cat test-results/drills-results.json; fi
+          if [ -f test-results/update-v38-results.json ]; then cat test-results/update-v38-results.json; fi
           if [ -f test-results/failure.txt ]; then cat test-results/failure.txt; fi
           if [ -f test-results/drills-failure.txt ]; then cat test-results/drills-failure.txt; fi
       - uses: actions/upload-artifact@v4

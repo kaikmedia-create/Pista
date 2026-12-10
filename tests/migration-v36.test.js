@@ -15,14 +15,14 @@ test('3.5 gains the new future instructions without mutating its input or progre
   const previous=previousState();
   previous.progress['tpab-2026-11-14-b']={done:false,steps:{run:true},note:'Meine Notiz bleibt.\nÄ, ö, ß und 🏃',completedAt:null};
   const before=JSON.stringify(previous),next=updateClientPlanState(previous);
-  assert.equal(PLAN_REVISION,4);
+  assert.equal(PLAN_REVISION,5);
   assert.equal(JSON.stringify(previous),before);
   assert.equal(next.plan.revision,PLAN_REVISION);
   assert.equal(next.plan.workouts.length,91);
   assert.deepEqual(next.progress,previous.progress);
   assert.equal(next.updatedAt,previous.updatedAt);
   for(const original of previous.plan.workouts){
-    assert.deepEqual(find(next,original.id),original.date<'2026-11-11'?original:current(original.id),original.id);
+    assert.deepEqual(find(next,original.id),original.date<'2026-12-11'?original:current(original.id),original.id);
   }
   assert.strictEqual(updateClientPlanState(next),next);
 });
@@ -110,7 +110,7 @@ test('JSON backup and restore retain completion, notes and existing legacy step 
 
 test('one migrated state cannot mutate the canonical plan used by later migrations',()=>{
   const first=updateClientPlanState(previousState());
-  const id='tpab-2026-11-14-b',original=structuredClone(current(id));
+  const id='tpab-2026-12-12-b',original=structuredClone(current(id));
   find(first,id).steps[0].details='An edit in one independent state';
   const second=updateClientPlanState(previousState());
   assert.deepEqual(find(second,id),original);

@@ -60,15 +60,17 @@ with tempfile.TemporaryDirectory() as served:
                         for field in ('done','note','completedAt'):
                             assert expected_progress[workout_id][field]==original[field]
                     page.reload()
-                    wait_for_page_condition(page,'()=>JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision===4')
+                    wait_for_page_condition(page,'()=>JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision===5')
                     upgraded=page.evaluate('JSON.parse(localStorage.getItem("pista.state.v1"))')
                     assert upgraded['progress']==expected_progress
                     byid={w['id']:w for w in upgraded['plan']['workouts']}
                     assert byid['tpab-2026-11-11-a']['runDistanceKm']==3,'Completed history must not be inflated'
-                    assert byid['tpab-2026-11-14-b']['runKind']=='interval'
-                    assert byid['tpab-2026-11-14-b']['runDistanceKm']==4
+                    old_byid={w['id']:w for w in old['workouts']}
+                    assert byid['tpab-2026-11-14-b']==old_byid['tpab-2026-11-14-b'], 'Open historical runs must also retain their original prescription'
+                    assert byid['tpab-2026-12-12-b']['runKind']=='interval'
+                    assert byid['tpab-2026-12-12-b']['runDistanceKm']==4.2
                     assert byid['tpab-2027-01-13-a']['date']=='2027-01-15'
-                    assert page.evaluate('localStorage.getItem("pista.plan-review.previous.r4")')
+                    assert page.evaluate('localStorage.getItem("pista.plan-review.previous.r5")')
                     assert not errors,errors
                     results.append(engine+': real v3.4 browser storage upgrades without losing checks or rewriting completed distances')
                 finally:

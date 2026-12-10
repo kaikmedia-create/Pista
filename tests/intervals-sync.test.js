@@ -21,11 +21,16 @@ test('easy run preserves distance and qualitative effort without invented heart 
   assert.match(event.description, /Zone 2/);
   assert.doesNotMatch(event.description, /\b\d{2,3}bpm\b|\b\d+:\d{2}\/km\b/);
 });
-test('warmup, fast reps, exactly n-1 jog recoveries and cooldown sum to declared distance', () => {
+test('running exports preserve distance totals or explicit timed hill totals', () => {
   for (const w of TRAINING_PLAN.workouts.filter(canSyncRunningWorkout)) {
     const model = structuredRun(w);
     const event = buildIntervalsEvent(w, TRAINING_PLAN.id);
-    assert.equal(model.total, Math.round(w.runDistanceKm * 1000));
+    if (model.kind === 'hill') {
+      assert.equal(w.runDistanceKm, 0, w.id);
+      assert.equal((event.description.match(/intensity=active/g) || []).length, model.reps, w.id);
+      assert.equal((event.description.match(/intensity=recovery/g) || []).length, model.reps, w.id);
+      assert.equal(model.totalSeconds, model.warmSeconds + model.reps * (model.fastSeconds + model.recoverSeconds) + model.coolSeconds, w.id);
+    } else assert.equal(model.total, Math.round(w.runDistanceKm * 1000));
     if (model.kind === 'interval') {
       assert.equal((event.description.match(/intensity=active/g) || []).length, model.reps, w.id);
       assert.equal((event.description.match(/intensity=recovery/g) || []).length, model.reps - 1, w.id);

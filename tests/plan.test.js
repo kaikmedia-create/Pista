@@ -30,7 +30,7 @@ test('every week has seven entries, two runs, two or three strength sessions and
     assert.equal(week.length,7);assert.equal(new Set(week.map(w=>w.date)).size,7);
     assert.equal(active.length,schedule.extra?5:4);
     assert.equal(week.filter(w=>w.type==='rest').length,schedule.extra?2:3);
-    assert.equal(week.filter(w=>w.runDistanceKm>0).length,2);
+    assert.equal(week.filter(w=>['easy','interval'].includes(w.runKind)).length,2);
     assert.equal(week.filter(w=>w.steps.some(s=>s.id==='pushups')).length,schedule.extra?3:2);
     assert.equal(new Set(week.map(w=>w.weekGoal)).size,1);
     assert.equal(week.filter(w=>w.sessionCode==='U').length,schedule.first==='U'?1:0);
@@ -45,8 +45,9 @@ test('running progression includes recovery weeks and all warmup/recovery/cooldo
   const totals=[8,8,8.2,8,8.4,8.6,8,8.6,9.1,9.3,10,10];
   for(const w of RUN_SCHEDULE){
     const runs=workouts.filter(x=>x.weekNumber===w.number&&x.runDistanceKm>0);
-    assert.equal(Math.round(runs.reduce((s,x)=>s+x.runDistanceKm,0)*10)/10,totals[w.number-1]);
-    assert.equal(runs.filter(x=>x.runKind==='interval').length,w.reps?1:0);
+    const timed=workouts.filter(x=>x.weekNumber===w.number&&x.runKind==='interval'&&!x.runDistanceKm);
+    assert.equal(Math.round(runs.reduce((s,x)=>s+x.runDistanceKm,0)*10)/10,timed.length?w.a:totals[w.number-1]);
+    assert.equal(runs.filter(x=>x.runKind==='interval').length,timed.length?0:1);
     assert.equal(runs.filter(x=>x.runKind==='check').length,0);
     for(const run of runs){
       assert.ok(run.runDistanceKm<=5&&run.runDistanceKm>=4);
@@ -58,7 +59,7 @@ test('running progression includes recovery weeks and all warmup/recovery/cooldo
       assert.match(run.instructions,/Uni-Sport/);
       assert.match(run.instructions,/Glätte/);
     }
-    if(w.reps){
+    if(w.reps&&!timed.length){
       assert.equal(1400+w.reps*w.repM+(w.reps-1)*w.recoveryM+w.coolM,w.b*1000);
       assert.match(runs[1].steps.find(s=>s.id==='run').details,/Puls.*verzögert/);
       assert.match(runs[1].steps.find(s=>s.id==='run').details,/kein Sprint/);
@@ -103,15 +104,17 @@ test('instructions are bounded and strength progresses by successful reps, not d
   assert.equal(byId('tpab-2027-01-27-a').steps.length,1);
 });
 
-test('plain v3.3 client is fully revised and its whole-workout checks and notes survive',()=>{
+test('plain v3.3 client gains the future revision while preserving historical entries and notes',()=>{
   const previous=legacyState();
-  const id='tpab-2026-11-11-a';previous.progress[id]={done:false,steps:{},note:'Meine Laufnotiz',completedAt:null};
+  const id='tpab-2026-12-16-a';previous.progress[id]={done:false,steps:{},note:'Meine Laufnotiz',completedAt:null};
   const snapshot=JSON.stringify(previous);const next=updateClientPlanState(previous);
   assert.equal(JSON.stringify(previous),snapshot);assert.equal(next.plan.revision,PLAN_REVISION);
   assert.equal(next.plan.workouts.length,91);
-  assert.equal(next.plan.workouts.find(w=>w.id===id).runDistanceKm,4);
+  assert.equal(next.plan.workouts.find(w=>w.id===id).runDistanceKm,4.4);
   assert.equal(next.progress[id].note,'Meine Laufnotiz');assert.equal(next.progress[id].done,false);
-  assert.equal(next.plan.workouts.filter(w=>w.type==='rest').length,36);
+  const expectedRest=previous.plan.workouts.filter(w=>w.date<'2026-12-11'&&w.type==='rest').length+rest.filter(w=>w.date>='2026-12-11').length;
+  assert.equal(next.plan.workouts.filter(w=>w.type==='rest').length,expectedRest);
+  for(const old of previous.plan.workouts.filter(w=>w.date<'2026-12-11'))assert.deepEqual(next.plan.workouts.find(w=>w.id===old.id),old);
   assert.strictEqual(updateClientPlanState(next),next);
   assert.doesNotThrow(()=>normalizeState(next));
 });
@@ -130,11 +133,11 @@ test('completed workouts and completed old rest days are not relabeled as new tr
 });
 
 test('notes on a replaced open rest day move to the new day without inheriting completion',()=>{
-  const previous=legacyState();previous.progress['tpab-2026-11-12-rest']={done:false,steps:{},note:'Termin beachten',completedAt:null};
+  const previous=legacyState();previous.progress['tpab-2026-12-17-rest']={done:false,steps:{},note:'Termin beachten',completedAt:null};
   const next=normalizeState(updateClientPlanState(previous));
-  assert.equal(next.progress['tpab-2026-11-12-s'].note,'Termin beachten');
-  assert.equal(next.progress['tpab-2026-11-12-s'].done,false);
-  assert.equal(next.progress['tpab-2026-11-12-s'].completedAt,null);
+  assert.equal(next.progress['tpab-2026-12-17-s'].note,'Termin beachten');
+  assert.equal(next.progress['tpab-2026-12-17-s'].done,false);
+  assert.equal(next.progress['tpab-2026-12-17-s'].completedAt,null);
 });
 
 test('personal edits, moved sessions and unrelated plans are preserved without duplicates',()=>{

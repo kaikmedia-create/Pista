@@ -301,13 +301,13 @@ def run_published_plan_upgrade(browser, engine, root, out, server, url, current_
         expect(page.locator('.plan-intro h2')).to_have_text('Dein Plan bis Januar')
         assert page.evaluate(WORKER_VERSION)['id'] == current_release['id']
         upgraded = json.loads(raw())
-        assert upgraded['plan']['revision'] >= 4
+        assert upgraded['plan']['revision'] == 5
         assert_user_data(before, upgraded)
-        assert page.evaluate('() => localStorage.getItem("pista.plan-review.previous.r4")') == before_raw
+        assert page.evaluate('() => localStorage.getItem("pista.plan-review.previous.r5")') == before_raw
         assert page.evaluate('() => localStorage.getItem("pista.previous.v1")') == 'Vorherige Importsicherung bleibt unverändert'
         assert page.evaluate('() => localStorage.getItem("unrelated-test-data")') == 'Fremde Daten bleiben'
-        old_open = next(w for w in before['plan']['workouts'] if w['id'] == 'tpab-2026-11-14-b')
-        new_open = next(w for w in upgraded['plan']['workouts'] if w['id'] == 'tpab-2026-11-14-b')
+        old_open = next(w for w in before['plan']['workouts'] if w['id'] == 'tpab-2026-12-12-b')
+        new_open = next(w for w in upgraded['plan']['workouts'] if w['id'] == 'tpab-2026-12-12-b')
         assert new_open != old_open, 'An eligible open session must receive the new exercises'
         expect(second.locator('#workout-note')).to_have_value('Notiz im alten zweiten Tab bleibt geöffnet.')
         assert second.evaluate('window.pistaOldTabMarker') == 'still open'
@@ -350,7 +350,7 @@ def run_migration_backup_failure(browser, engine, root, out, server, url, curren
     ctx.add_init_script("""(() => {
         const original=Storage.prototype.setItem;
         Storage.prototype.setItem=function(key,value){
-            if(key==='pista.plan-review.previous.r4'&&sessionStorage.getItem('test-allow-migration')!=='yes')
+            if(key==='pista.plan-review.previous.r5'&&sessionStorage.getItem('test-allow-migration')!=='yes')
                 throw new DOMException('Test quota exhausted','QuotaExceededError');
             return original.call(this,key,value);
         };
@@ -385,10 +385,10 @@ def run_migration_backup_failure(browser, engine, root, out, server, url, curren
         page.reload()
         expect(page.locator('#storage-warning')).to_be_hidden()
         saved = json.loads(page.evaluate('() => localStorage.getItem("pista.state.v1")'))
-        assert saved['plan']['revision'] >= 4
+        assert saved['plan']['revision'] == 5
         assert saved['progress']['tpab-2026-11-11-a']['done']
         assert saved['progress']['tpab-2026-11-11-a']['note'] == 'Diese Notiz bleibt bei vollem Speicher erhalten.'
-        assert page.evaluate('() => localStorage.getItem("pista.plan-review.previous.r4")') == before
+        assert page.evaluate('() => localStorage.getItem("pista.plan-review.previous.r5")') == before
     except Exception:
         page.screenshot(path=str(out / f'FAIL-{engine}-migration-storage.png'), full_page=True)
         raise

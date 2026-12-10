@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {parseImport,normalizePlan,normalizeState,setDone,mergePlan} from '../core.js';
 import {groupedWeeks,trackerView} from '../tracker-view.js';
 import {TRAINING_PLAN} from '../training-plan.js';
+import {updateClientPlanState} from '../training-plan.js';
+import {readFileSync} from 'node:fs';
 const originalSchema={title:'Vorbereitung',targetDate:'2027-07-01',targetLabel:'Tage bis zum Ziel',weeks:[{week:1,goal:'Technik und Rhythmus',days:[{date:'2026-11-09',unit:'Technik',dauer:'30–40 min',zone:'Locker',type:'gym',fokus:'Saubere Ausführung',detail:'Individuell dosieren.'}]},{week:2,goal:'Konstanz',days:[{date:'2026-11-16',unit:'Dauerlauf',dauer:'1:15 h',zone:'Zone 2',type:'longrun',fokus:'Gleichmäßig',detail:'Testdaten, keine Trainingsempfehlung.'}]}]};
 test('imports the actual Backyard weeks/days schema with goals, focus, zone and duration labels',()=>{
  const p=parseImport(JSON.stringify(originalSchema)).plan;
@@ -55,4 +57,20 @@ test('rejects invalid target dates, malformed weekly plans and executable input'
  assert.throws(()=>parseImport(JSON.stringify({...originalSchema,targetDate:'2027-02-30'})),/Ungültiges Datum/);
  assert.throws(()=>parseImport(JSON.stringify([{days:null}])),/days/);
  assert.throws(()=>parseImport('const PLAN = [];'),/Ungültiges JSON/);
+});
+
+test('timed hill weeks count both runs without presenting the easy distance as the full weekly distance',()=>{
+ const plan=normalizePlan(TRAINING_PLAN);
+ const html=trackerView({plan,progress:{}},{today:'2026-12-19',selected:'2026-12-19'},()=>'<svg></svg>');
+ assert.match(html,/2 Läufe · 1 Intervalltraining · 4,4 km \+ 1 Lauf nach Zeit/);
+ assert.doesNotMatch(html,/4,4 km gesamt/);
+});
+
+test('a late update displays the actual upcoming hill session goal while historical metadata stays untouched',()=>{
+ const old=normalizePlan(JSON.parse(readFileSync(new URL('./fixtures/plan-v37.json',import.meta.url),'utf8')));
+ const state=updateClientPlanState({version:1,plan:old,progress:{}},'2027-01-13');
+ const monday=state.plan.workouts.find(w=>w.date==='2027-01-11');
+ assert.equal(monday.weekGoal,old.workouts.find(w=>w.date==='2027-01-11').weekGoal);
+ const group=groupedWeeks(state.plan).find(g=>g.start==='2027-01-11');
+ assert.match(group.goal,/6 × 8 Sek\. bergauf/);
 });

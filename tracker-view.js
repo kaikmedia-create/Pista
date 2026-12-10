@@ -9,7 +9,12 @@ export function groupedWeeks(plan) {
     const group=groups.get(start);group.workouts.push(w);
     if(!group.goal&&w.weekGoal)group.goal=w.weekGoal;
   }
-  return [...groups.values()].sort((a,b)=>a.start.localeCompare(b.start)).map((g,i)=>({...g,number:g.number??i+1}));
+  return [...groups.values()].sort((a,b)=>a.start.localeCompare(b.start)).map((g,i)=>{
+    // A late update retains past workout metadata. Let the actual quality
+    // session describe its week, instead of an earlier, preserved Monday.
+    const quality=g.workouts.find(w=>w.runKind==='interval'&&w.weekGoal);
+    return {...g,goal:quality?.weekGoal||g.goal,number:g.number??i+1};
+  });
 }
 function chosenWeek(groups,selected) {
   return groups.find(g=>selected>=g.start&&selected<=g.end)||groups.find(g=>g.start>=selected)||groups.at(-1);
@@ -33,8 +38,10 @@ export function trackerView(state,{today=iso(),selected=today}={},icon) {
   }
   if(active) {
     const index=groups.indexOf(active);
-    const runs=active.workouts.filter(w=>w.runDistanceKm>0),runTotal=runs.reduce((n,w)=>n+w.runDistanceKm,0),strengthCount=active.workouts.filter(w=>w.steps.some(s=>s.id==='pushups')&&w.sessionCode!=='START').length;
-    const volume=runs.length?`<p class="by-week-goal by-week-volume">${runs.length} Läufe · ${runs.filter(w=>w.runKind==='interval').length} Intervalltraining · ${runTotal.toFixed(1).replace('.',',')} km gesamt · ${strengthCount} Krafteinheiten</p>`:'';
+    const runs=active.workouts.filter(w=>w.runDistanceKm>0||['easy','interval'].includes(w.runKind)),runTotal=runs.reduce((n,w)=>n+w.runDistanceKm,0),strengthCount=active.workouts.filter(w=>w.steps.some(s=>s.id==='pushups')&&w.sessionCode!=='START').length;
+    const timed=runs.filter(w=>!w.runDistanceKm).length;
+    const distanceSummary=timed?`${runTotal.toFixed(1).replace('.',',')} km + ${timed} Lauf nach Zeit`:`${runTotal.toFixed(1).replace('.',',')} km gesamt`;
+    const volume=runs.length?`<p class="by-week-goal by-week-volume">${runs.length} Läufe · ${runs.filter(w=>w.runKind==='interval').length} Intervalltraining · ${distanceSummary} · ${strengthCount} Krafteinheiten</p>`:'';
     content+=`<section aria-label="Aktive Trainingswoche"><div class="by-active-week"><div class="by-week-heading"><h2>${active.number===0?'Einstiegswoche':'Woche '+active.number}</h2><span>${e(shortRange(active))}</span></div><div class="calendar-controls"><button class="icon-btn" data-action="previous" aria-label="Vorherige Woche" ${index===0?'disabled':''}>${icon('left')}</button><button class="icon-btn" data-action="next" aria-label="Nächste Woche" ${index===groups.length-1?'disabled':''}>${icon('right')}</button></div></div>${active.goal?`<p class="by-week-goal">${e(active.goal)}</p>`:''}${volume}${days(active.start,active.end).map(value=>{const entries=active.workouts.filter(w=>w.date===value);return entries.length?entries.map(card).join(''):missingDay(value);}).join('')}</section>`;
   } else content+='<div class="empty">Noch keine Einheiten. Importiere deinen Trainingsplan, um zu starten.</div>';
   return summaryHTML+content;

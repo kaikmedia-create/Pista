@@ -6,14 +6,15 @@ import {normalizeState,setDone} from '../core.js';
 const workouts=TRAINING_PLAN.workouts;
 const byId=id=>workouts.find(w=>w.id===id);
 
-test('the shipped v3.4 plan migrates to weekly intervals and 4–5 km while retaining personal data',()=>{
+test('the shipped v3.4 plan migrates future runs while retaining personal data and past distances',()=>{
   const previous=normalizeState({version:1,plan:JSON.parse(readFileSync(new URL('./fixtures/plan-v34.json',import.meta.url),'utf8')),progress:{}});
   previous.progress['tpab-2026-11-11-a']={done:false,steps:{},note:'Keine Daten verlieren',completedAt:null};
   const before=JSON.stringify(previous),next=updateClientPlanState(previous);
   assert.equal(JSON.stringify(previous),before);
   assert.equal(next.plan.revision,PLAN_REVISION);assert.equal(next.plan.workouts.length,91);
-  assert.equal(next.plan.workouts.filter(w=>w.runKind==='interval').length,12);
-  assert.equal(next.plan.workouts.find(w=>w.id==='tpab-2026-11-11-a').runDistanceKm,4);
+  assert.equal(next.plan.workouts.filter(w=>w.runKind==='interval'&&w.date>='2026-12-11').length,8);
+  for(const old of previous.plan.workouts.filter(w=>w.date<'2026-12-11'))assert.deepEqual(next.plan.workouts.find(w=>w.id===old.id),old);
+  assert.equal(next.plan.workouts.find(w=>w.id==='tpab-2026-12-16-a').runDistanceKm,4.4);
   assert.equal(next.plan.workouts.find(w=>w.id==='tpab-2027-01-13-a').date,'2027-01-15');
   assert.equal(next.plan.workouts.find(w=>w.date==='2027-01-13').type,'rest');
   assert.equal(next.progress['tpab-2026-11-11-a'].note,'Keine Daten verlieren');
@@ -29,7 +30,7 @@ test('v3.4 completed or personally edited workouts are not rewritten into longer
   assert.deepEqual(next.plan.workouts.find(w=>w.id==='tpab-2026-11-11-a'),previous.plan.workouts.find(w=>w.id==='tpab-2026-11-11-a'));
   assert.deepEqual(next.plan.workouts.find(w=>w.id===edit.id),edit);
   assert.deepEqual(next.progress,{...previous.progress});
-  assert.equal(next.plan.workouts.find(w=>w.id==='tpab-2026-11-18-a').runDistanceKm,4);
+  assert.deepEqual(next.plan.workouts.find(w=>w.id==='tpab-2026-11-18-a'),previous.plan.workouts.find(w=>w.id==='tpab-2026-11-18-a'));
 });
 
 test('weekly intervals start controlled, remain visible in recovery weeks and are not fake 2-km tests',()=>{

@@ -19,16 +19,17 @@ test('the added exercises are limited to six technique, four body-check and thre
   assert.equal(plan.workouts.filter(w=>w.steps.some(s=>exerciseHelpFor(s))).length,6);
 });
 
-test('drills keep every date, training window, kilometre, intensity and strength exercise from v3.5',()=>{
+test('drills retain their pre-December baseline and every calendar window through the new revision',()=>{
   assert.equal(plan.workouts.length,previous.workouts.length);
   for(const workout of plan.workouts){
     const old=previous.workouts.find(w=>w.id===workout.id);
     assert.ok(old,workout.id);
     const {steps,...metadata}=workout;
     const {steps:oldSteps,...oldMetadata}=old;
-    assert.deepEqual(metadata,oldMetadata,workout.id);
-    if(workout.runKind==='interval'){
-      assert.deepEqual(steps.filter(s=>!['run-warmup','knee-march','quick-feet','run'].includes(s.id)),oldSteps.filter(s=>s.id!=='run'),workout.id);
+    for(const key of ['id','date','startTime','endTime','durationMinutes','type','sessionCode','optional','weekNumber'])assert.deepEqual(metadata[key],oldMetadata[key],workout.id+' '+key);
+    if(workout.date<'2026-12-11')assert.deepEqual(metadata,oldMetadata,workout.id);
+    if(workout.runKind==='interval'&&workout.runDistanceKm>0){
+      if(workout.date<'2026-12-11')assert.deepEqual(steps.filter(s=>!['run-warmup','knee-march','quick-feet','run'].includes(s.id)),oldSteps.filter(s=>s.id!=='run'),workout.id);
       const main=steps.find(s=>s.id==='run'),oldMain=oldSteps.find(s=>s.id==='run');
       assert.equal(main.title,oldMain.title,workout.id);
       assert.equal(main.details.match(/\d+ × \d+ m kontrolliert zügig/)[0],oldMain.details.match(/\d+ × \d+ m kontrolliert zügig/)[0],workout.id);
@@ -48,8 +49,14 @@ test('technique comes after one warm-up and before intervals with no extra runni
     assert.match(workout.steps[1].title,/2 × 15 m/);
     assert.match(workout.steps[2].title,/am Platz.*2 × 10 Sek/);
     assert.match(workout.steps[2].details,/20 Sek\. Pause/);
-    assert.match(workout.steps[3].details,/Mit dem Einlaufen insgesamt/);
-    assert.equal(workout.steps.map(s=>s.details).join(' ').match(/1,4 km/g)?.length,1,workout.id);
+    if(workout.runDistanceKm>0){
+      assert.match(workout.steps[3].details,/Mit dem Einlaufen insgesamt/);
+      assert.equal(workout.steps.map(s=>s.details).join(' ').match(/1,4 km/g)?.length,1,workout.id);
+    }else{
+      assert.match(workout.steps[0].title,/12 Min/);
+      assert.match(workout.steps[3].details,/120 Sek\. gehen oder stehen/);
+      assert.equal(workout.steps[4].id,'run-cooldown');
+    }
   }
 });
 
@@ -67,10 +74,10 @@ test('easy-run tasks stay within the easy run and never appear together',()=>{
   }
 });
 
-test('the 78 unselected entries remain exactly as shipped in v3.5',()=>{
+test('unselected historical entries remain exactly as shipped in v3.5',()=>{
   const selected=new Set([...techniqueDates,...bodyDates,...paceDates]);
-  const unchanged=plan.workouts.filter(w=>!selected.has(w.date));
-  assert.equal(unchanged.length,78);
+  const unchanged=plan.workouts.filter(w=>w.date<'2026-12-11'&&!selected.has(w.date));
+  assert.equal(unchanged.length,34);
   for(const workout of unchanged)assert.deepEqual(workout,previous.workouts.find(w=>w.id===workout.id),workout.id);
 });
 

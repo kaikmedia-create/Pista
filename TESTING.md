@@ -2,6 +2,14 @@
 
 The current UI uses two pages, complete weekly lists, a single whole-workout completion state and one PDF entry point on the progress page. The original Backyard reference is retained only as historical design context.
 
+## 3.8 publication gate
+
+Before publishing the December update, run `npm run check`, `npm test` and all browser suites. The ten explicitly numbered independent tests in `tests/update-v38.test.js` are also available as `npm run test:update`. They cover the effective date, unchanged historical/calendar data, pull-up dosage, timed hill sessions, unaffected running work, migrations from revision 4/3/mixed histories, all progress fields, personal changes and deletions, late installations, and backup/idempotence behavior. They use independent published plan fixtures rather than regenerating the old plan from new code.
+
+`tests/update_v38_browser_test.py` uses the real published 3.7 release from commit `80d8ab0b8204c51932a41a996fc0b61ea02695ef`, with archive and asset digests verified. In each browser it tests the real service-worker update, a still-open old tab, responsive workout details/PDF, offline reload, and separate failures in the pre-update snapshot, revision backup, and primary state write. Results are saved as `test-results/update-v38-results.json`. The old 3.5 upgrade tests remain active; their expected destination is now revision 5, and open historical November workouts are explicitly preserved.
+
+The dedicated `tests/hill-sync.test.js` checks eight-second efforts, recovery after every repetition, time totals, schema-v1 round trips, stable external IDs, rejection of contradictory input before any upload, and non-mutation of progress. API calls in these tests are mocked; no athlete account is contacted. The ordinary Intervals.icu regression suite remains active.
+
 ## Automated checks
 
 - The supplied client plan covers all 91 calendar days through 31 January: 55 scheduled sport days (including optional sessions) and 36 rest days, including nine university sport sessions and the January time changes.

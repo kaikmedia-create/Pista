@@ -9,16 +9,59 @@ const numberKm = value => {
   return Math.round(n * 1000);
 };
 const distanceToken = meters => meters % 1000 === 0 ? (meters / 1000) + 'km' : meters + 'mtr';
+const hillTitle = /^Berganläufe\s*·\s*(\d+)\s*×\s*(\d+)\s*Sek\.$/u;
+const timeToken = seconds => seconds % 60 === 0 ? (seconds / 60) + 'm' : seconds + 's';
 
 export function canSyncRunningWorkout(workout) {
   return Boolean(workout && ['easy', 'interval'].includes(workout.runKind) &&
-    Number.isFinite(workout.runDistanceKm) && workout.runDistanceKm > 0 &&
-    Array.isArray(workout.steps) && DATE.test(workout.date));
+    Number.isFinite(workout.runDistanceKm) && Array.isArray(workout.steps) && DATE.test(workout.date) &&
+    (workout.runDistanceKm > 0 || (workout.runDistanceKm === 0 && workout.runKind === 'interval' &&
+      workout.steps.some(step => step.id === 'run' && hillTitle.test(step.title)))));
+}
+
+// Keep timed runs within the existing steps schema: an open v3.7 tab must not
+// strip required new fields when it saves a note. Titles and instructions are
+// checked against one another before any upload, including the final recovery.
+function structuredHillRun(workout) {
+  const oneStep = id => {
+    const matches = workout.steps.filter(step => step.id === id);
+    return matches.length === 1 ? matches[0] : null;
+  };
+  const run = oneStep('run'), warm = oneStep('run-warmup'), cool = oneStep('run-cooldown');
+  const title = run && hillTitle.exec(run.title);
+  const detail = run && /^(\d+)\s*×\s*(\d+)\s*Sek\./u.exec(run.details);
+  const recovery = run && /Nach jedem Anlauf (\d+) Sek\. gehen oder stehen \((\d+) Erholungspausen, auch nach dem letzten Anlauf\)\./u.exec(run.details);
+  const effort = run && /Anstrengung\s+(\d+)–(\d+)\/10/u.exec(run.details);
+  const warmTitle = warm && /^Einlaufen\s*·\s*(\d+)\s*Min\.$/u.exec(warm.title);
+  const warmDetail = warm && /^(\d+)\s*Min\./u.exec(warm.details);
+  const coolTitle = cool && /^Auslaufen\s*·\s*(\d+)\s*Min\.$/u.exec(cool.title);
+  const coolDetail = cool && /^(\d+)\s*Min\./u.exec(cool.details);
+  if (!title || !detail || !recovery || !effort || !warmTitle || !warmDetail || !coolTitle || !coolDetail) {
+    throw new Error('Die Berganläufe können nicht zuverlässig gelesen werden. Keine Übertragung.');
+  }
+  const reps = Number(title[1]), fastSeconds = Number(title[2]);
+  const recoverSeconds = Number(recovery[1]), recoveryCount = Number(recovery[2]);
+  const warmSeconds = Number(warmTitle[1]) * 60, coolSeconds = Number(coolTitle[1]) * 60;
+  const low = Number(effort[1]), high = Number(effort[2]);
+  if (workout.runDistanceKm !== 0 || reps < 2 || reps > 8 || fastSeconds < 6 || fastSeconds > 12 ||
+      reps !== Number(detail[1]) || fastSeconds !== Number(detail[2]) || recoveryCount !== reps ||
+      recoverSeconds < 90 || recoverSeconds > 180 ||
+      warmSeconds < 300 || warmSeconds > 1800 || coolSeconds < 300 || coolSeconds > 1800 ||
+      Number(warmTitle[1]) !== Number(warmDetail[1]) || Number(coolTitle[1]) !== Number(coolDetail[1]) ||
+      low < 5 || high > 8 || low > high) {
+    throw new Error('Berganlauf-Wiederholungen, Zeiten oder Erholungspausen widersprechen dem Plan. Keine Übertragung.');
+  }
+  return {kind: 'hill', reps, fastSeconds, recoverSeconds, recoveryCount, warmSeconds, coolSeconds,
+    totalSeconds: warmSeconds + reps * fastSeconds + recoveryCount * recoverSeconds + coolSeconds,
+    effort: low + '–' + high + '/10'};
 }
 
 export function structuredRun(workout) {
   if (!canSyncRunningWorkout(workout)) {
     throw new Error('Für dieses Training fehlen eindeutige Laufabschnitte. Es wird nichts übertragen.');
+  }
+  if (workout.runKind === 'interval' && workout.steps.some(step => step.id === 'run' && hillTitle.test(step.title))) {
+    return structuredHillRun(workout);
   }
   const total = Math.round(workout.runDistanceKm * 1000);
   if (workout.runKind === 'easy') {
@@ -62,6 +105,17 @@ export function buildIntervalsEvent(workout, planId) {
   if (run.kind === 'easy') {
     lines = ['Dauerlauf', '- Locker im Sprechtempo, Zone 2 (Anstrengung 3 bis 4 von 10) ' +
       distanceToken(run.total) + ' intensity=active'];
+  } else if (run.kind === 'hill') {
+    // Intervals.icu uses m for minutes and s for seconds, never "min"/"sec".
+    // Each run includes its full recovery, even the final run before cooldown.
+    lines = ['Aufwaermen', '- Locker einlaufen ' + timeToken(run.warmSeconds) + ' intensity=warmup',
+      '', 'Berganlaeufe kontrolliert; bei Glaette, Schmerzen oder Muedigkeit den schnellen Teil auslassen'];
+    for (let i = 0; i < run.reps; i++) {
+      lines.push('- Kontrolliert bergauf, Anstrengung ' + run.effort.replace('–', ' bis ').replace('/10', ' von 10') +
+        ', kein Vollgas ' + timeToken(run.fastSeconds) + ' intensity=active');
+      lines.push('- Gehen oder stehen, vollstaendig erholen ' + timeToken(run.recoverSeconds) + ' intensity=recovery');
+    }
+    lines.push('', 'Auslaufen', '- Locker auslaufen ' + timeToken(run.coolSeconds) + ' intensity=cooldown');
   } else {
     lines = [
       'Aufwaermen',

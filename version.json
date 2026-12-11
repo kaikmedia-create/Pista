@@ -1,6 +1,6 @@
 {
   "version": "3.8.2",
-  "id": "0df5a5347c211ac4681a3738af3e8f1c09f974278808e70a060885a799e7e890",
+  "id": "713c8ba1c42528b50eb30d90887e6210f3c68020b523bdfb5a84211ccf45f46c",
   "assets": {
     "index.html": "ecd15d367b91cfdded33794845bfedd738a81e4958925013cd62fcc29939760c",
     "styles.css": "468970ff5270c9ec9f2e4e7da912cef0480ff8d65b658749bec5ad343d6f735b",
@@ -11,7 +11,7 @@
     "tracker-view.js": "9cb70fec5805cbaf6a05b5de46be7a1ed8f509ea8e59d7d8dcfc4aa721409679",
     "training-plan.js": "eebedf416d0987beb3269c0e0177a54197e8652e6466d7679128c7c901160244",
     "pdf.js": "f2daf071a4d25bdaad981290bcd53282041a97db44b2a7fc9002f6434717e933",
-    "pwa.js": "377ead4819707a4d6f36e9f647a2a34e83c31385f3a9b91560361e3adfce1e9b",
+    "pwa.js": "e4ee123ee08bba141601f8d9ccead07ea7ec466fce52bd590ce81c2ab8169314",
     "github-backup.js": "e1067fe543757a3cd63af39956a756bc25b40c19b6205e001bf345bffd58ae13",
     "intervals-sync.js": "7da7b2db2eebf646ad59629645b82aa977d37dfb45c5e74c0fb06297d09ce21a",
     "logo.svg": "fd97fa1aaaadcf58c6a6d0a9fb545fd787e510b4baa67296835b1d4941db5d12",

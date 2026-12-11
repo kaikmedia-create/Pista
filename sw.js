@@ -1,6 +1,6 @@
 // Versioned app shell only. Haken, notes and imported plans stay in localStorage.
 // Release builder stamps the import URL so Safari detects changes to the main worker.
-importScripts('./version.js?build=2adc58a2d838f96be3973d63dcd70fe8527695236ba55ea835366b446aaa9458');
+importScripts('./version.js?build=8fc88114421c64b7a6b6c212e42ec3bfe5ddbd4a0f48196da7109ffb04deea41');
 const RELEASE=globalThis.PISTA_RELEASE;
 const CACHE='pista-shell-'+RELEASE.id;
 const ROOT=self.registration.scope;
@@ -10,6 +10,37 @@ const statusURL=new URL('version.json',ROOT).href;
 const htmlURL=new URL('index.html',ROOT).href;
 const checksum=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 const versionResponse=()=>new Response('globalThis.PISTA_RELEASE = '+JSON.stringify(RELEASE,null,2)+';\n',{headers:{'Content-Type':'text/javascript; charset=utf-8'}});
+let activationRequest=null;
+
+function prepareActiveWorkerHandoff(){
+  const active=self.registration.active;
+  if(!active||typeof MessageChannel!=='function')return Promise.resolve();
+  return new Promise(resolve=>{
+    let channel,timer,finished=false;
+    const finish=()=>{
+      if(finished)return;
+      finished=true;clearTimeout(timer);
+      if(channel){channel.port1.onmessage=null;channel.port1.close();channel.port2.close();}
+      resolve();
+    };
+    try{
+      channel=new MessageChannel();
+      timer=setTimeout(finish,250);
+      // Older clients immediately query their previous controller after an
+      // update click. Let that worker answer once before asking it to retire.
+      // This is a bounded liveness probe, not release approval or an idle test.
+      channel.port1.onmessage=event=>{if(event.data?.type==='PISTA_VERSION')finish();};
+      active.postMessage({type:'GET_VERSION'},[channel.port2]);
+    }catch{finish();}
+  });
+}
+
+function requestActivation(){
+  if(!activationRequest)activationRequest=prepareActiveWorkerHandoff().then(()=>self.skipWaiting()).catch(error=>{
+    activationRequest=null;throw error;
+  });
+  return activationRequest;
+}
 
 async function verifiedFile(name,expected){
   const canonical=new URL(name,ROOT),requestURL=new URL(canonical);
@@ -45,7 +76,7 @@ self.addEventListener('activate',event=>{
 
 self.addEventListener('message',event=>{
   if(event.data?.type==='GET_VERSION')event.ports?.[0]?.postMessage({type:'PISTA_VERSION',id:RELEASE.id,version:RELEASE.version});
-  if(event.data?.type==='SKIP_WAITING')event.waitUntil(self.skipWaiting());
+  if(event.data?.type==='SKIP_WAITING')event.waitUntil(requestActivation());
 });
 
 self.addEventListener('fetch',event=>{

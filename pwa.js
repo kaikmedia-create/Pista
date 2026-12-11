@@ -255,10 +255,12 @@ export function createPwaManager({onChange=()=>{},beforeReload=()=>true,environm
       // Do not rely solely on controllerchange or its first message. The same
       // verification also handles another tab activating while this tab waits
       // for clients.claim(): never reload back into the previous controller.
+      // Observe ownership before messaging; new work on the retiring worker
+      // can interfere with the browser finishing its handoff.
       await waitForCondition(async()=>{
         if(found.worker.state==='redundant')throw new Error('install-failed');
         const active=sw.controller||reg.active;
-        if(active&&(active.state==='activated'||active===sw.controller)){
+        if(active===found.worker&&(active.state==='activated'||active===sw.controller)){
           const version=await workerVersion(active);
           if(version?.id===ready.id){activeRelease=version;return true;}
         }

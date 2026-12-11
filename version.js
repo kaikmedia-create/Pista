@@ -1,6 +1,6 @@
 globalThis.PISTA_RELEASE = {
   "version": "3.8.0",
-  "id": "87b6d902efad43c47ddba1decf0cc1b57226d502197e3b58a3cd861c5a2cfcae",
+  "id": "c5681c67f3502e67368ebfc545a26a58dbb0a4c5d9516204370f5b1d4e931bc9",
   "assets": {
     "index.html": "ecd15d367b91cfdded33794845bfedd738a81e4958925013cd62fcc29939760c",
     "styles.css": "468970ff5270c9ec9f2e4e7da912cef0480ff8d65b658749bec5ad343d6f735b",

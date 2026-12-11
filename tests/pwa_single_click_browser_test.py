@@ -240,6 +240,85 @@ def assert_fault_consumed(page):
     assert audit.get('droppedControllerEvents', 0) >= 1, audit
 
 
+def capture_failure(page, engine, case, server, navigations, errors, old_release, new_release):
+    """Bounded, read-only postmortem; never retry the failed user action.
+
+    Worker probes send only existing version/fault-report messages. They do not
+    register, update, activate, reload, clear storage, or repair the fixture.
+    Capture fault state before version probes, because an unconsumed fault may
+    intentionally discard the first later version reply.
+    """
+    diagnostic = {
+        'engine': engine, 'case': case, 'traceback': traceback.format_exc(),
+        'expectedOldRelease': old_release, 'expectedNewRelease': new_release,
+        'navigations': list(navigations), 'pageErrors': list(errors),
+        'failedMetadataRequests': server.failed_metadata,
+        'recentServerRequestPaths': server.requests[-120:],
+    }
+    try:
+        diagnostic['page'] = page.evaluate("""async () => {
+            const bounded=(promise,ms=1200)=>Promise.race([
+                promise.catch(error=>({error:String(error)})),
+                new Promise(resolve=>setTimeout(()=>resolve({timeoutMs:ms}),ms))
+            ]);
+            const request=(worker,type,ms)=>new Promise(resolve=>{
+                if(!worker){resolve(null);return;}
+                const channel=new MessageChannel();let done=false;
+                const finish=value=>{
+                    if(done)return;done=true;clearTimeout(timer);
+                    channel.port1.close();channel.port2.close();resolve(value);
+                };
+                const timer=setTimeout(()=>finish({timeoutMs:ms}),ms);
+                channel.port1.onmessage=event=>finish(event.data);
+                try{worker.postMessage({type},[channel.port2]);}
+                catch(error){finish({error:String(error)});}
+            });
+            const readJSON=key=>{try{return JSON.parse(sessionStorage.getItem(key)||'null');}catch{return 'unreadable';}};
+            const status=document.querySelector('#app-update-status');
+            const apply=document.querySelector('#app-apply-button');
+            const warning=document.querySelector('#storage-warning');
+            const snapshot={
+                url:location.href,online:navigator.onLine,visibility:document.visibilityState,
+                readyState:document.readyState,release:globalThis.PISTA_RELEASE&&{
+                    id:globalThis.PISTA_RELEASE.id,version:globalThis.PISTA_RELEASE.version},
+                updateStatus:status&&{status:status.dataset.status,text:status.textContent},
+                applyButton:apply&&{hidden:apply.hidden,disabled:apply.disabled,text:apply.textContent},
+                saveStatus:document.querySelector('#save-status')?.textContent,
+                storageWarning:warning&&{hidden:warning.hidden,text:warning.textContent},
+                audit:readJSON('test.single-click.audit'),
+                dropControllerFlag:sessionStorage.getItem('test.single-click.drop-controller'),
+                hasPrimaryState:localStorage.getItem('pista.state.v1')!==null,
+                hasUpdateSnapshot:localStorage.getItem('pista.before-app-update.v1')!==null
+            };
+            const registration=await bounded(navigator.serviceWorker.getRegistration(),1500);
+            if(!registration||registration.timeoutMs||registration.error){
+                snapshot.registration=registration;return snapshot;
+            }
+            const controller=navigator.serviceWorker.controller;
+            snapshot.registration={scope:registration.scope,updateViaCache:registration.updateViaCache};
+            snapshot.workers=await bounded(Promise.all(
+                [['controller',controller],['active',registration.active],['waiting',registration.waiting],['installing',registration.installing]]
+                .map(async ([role,worker])=>{
+                    if(!worker)return {role,worker:null};
+                    const value={role,state:worker.state,scriptURL:worker.scriptURL,isController:worker===controller};
+                    value.fault=await request(worker,'TEST_SINGLE_CLICK_FAULTS',500);
+                    value.version=await request(worker,'GET_VERSION',1200);
+                    value.stateAfterProbe=worker.state;return value;
+                })
+            ),2200);
+            return snapshot;
+        }""")
+    except Exception as error:
+        diagnostic['diagnosticError'] = str(error)
+    try:
+        page.screenshot(path=str(OUT / f'FAIL-{engine}-single-click-{case}.png'), full_page=True, timeout=3000)
+    except Exception as error:
+        diagnostic['screenshotError'] = str(error)
+    path = OUT / f'FAIL-{engine}-single-click-{case}-diagnostic.json'
+    path.write_text(json.dumps(diagnostic, ensure_ascii=False, indent=2))
+    print('ONE-CLICK FAILURE DIAGNOSTIC:', json.dumps(diagnostic, ensure_ascii=False), flush=True)
+
+
 def run_case(browser, engine, case, roots, server, url):
     automatic = case in ('published-v37', 'published-v38')
     previous = roots['v37' if case == 'published-v37' else 'v38' if case == 'published-v38' else 'previous']
@@ -336,7 +415,7 @@ def run_case(browser, engine, case, roots, server, url):
                 'applyClicks': audit['applyClicks'], 'reloads': len(navigations),
                 'manualChecks': 0, 'manualBackups': 0, 'offlineContinued': True}
     except Exception:
-        page.screenshot(path=str(OUT / f'FAIL-{engine}-single-click-{case}.png'), full_page=True)
+        capture_failure(page, engine, case, server, navigations, errors, old_release, new_release)
         raise
     finally:
         context.close()

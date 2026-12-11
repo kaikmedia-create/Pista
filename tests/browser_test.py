@@ -295,7 +295,7 @@ def run_browser(browser, engine, url):
         wait_for_settled_update(page)
         page.evaluate('(value) => localStorage.setItem("pista.state.v1", JSON.stringify(value))', old_client)
         page.reload()
-        wait_for_page_condition(page, '() => JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision === 5')
+        wait_for_page_condition(page, '() => JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision === 6')
         upgraded = page.evaluate('JSON.parse(localStorage.getItem("pista.state.v1"))')
         assert len(upgraded['plan']['workouts']) == 91
         for workout_id in ('tpab-2026-11-11-a', 'tpab-2026-11-10-rest'):
@@ -307,7 +307,7 @@ def run_browser(browser, engine, url):
         assert page.evaluate('localStorage.getItem("pista.plan-review.previous.v1")')
         wait_for_settled_update(page)
         page.reload()
-        assert page.evaluate('JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision') == 5
+        assert page.evaluate('JSON.parse(localStorage.getItem("pista.state.v1")).plan.revision') == 6
         custom = {'version': 1, 'plan': fixture(), 'progress': {'test-a': {'done': True, 'steps': {'a': True, 'b': True}, 'note': 'Eigenen Plan unverändert behalten.'}}, 'updatedAt': None}
         wait_for_settled_update(page)
         page.evaluate('(value) => localStorage.setItem("pista.state.v1", JSON.stringify(value))', custom)

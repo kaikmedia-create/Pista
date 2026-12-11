@@ -10,6 +10,7 @@ const numberKm = value => {
 };
 const distanceToken = meters => meters % 1000 === 0 ? (meters / 1000) + 'km' : meters + 'mtr';
 const hillTitle = /^Berganläufe\s*·\s*(\d+)\s*×\s*(\d+)\s*Sek\.$/u;
+const hillDistanceTitle = /^Berganläufe\s*·\s*(\d+)\s*×\s*(\d+(?:[.,]\d{1,3})?)\s*km$/u;
 const timeToken = seconds => seconds % 60 === 0 ? (seconds / 60) + 'm' : seconds + 's';
 
 export function canSyncRunningWorkout(workout) {
@@ -56,12 +57,58 @@ function structuredHillRun(workout) {
     effort: low + '–' + high + '/10'};
 }
 
+// Distance hills also use only schema-v1 fields. Convert to whole metres before
+// comparing: no rounded-away distance or recovery may reach the athlete's watch.
+function hillMeters(value) {
+  const n = Number(String(value).replace(',', '.')), meters = n * 1000;
+  if (!Number.isFinite(n) || n <= 0 || n > 100 || Math.round(meters) < 1 || Math.abs(meters - Math.round(meters)) > 1e-7) {
+    throw new Error('Die Berganlauf-Distanz muss positiv und in ganzen Metern angegeben sein. Keine Übertragung.');
+  }
+  return Math.round(meters);
+}
+
+function structuredDistanceHillRun(workout) {
+  const oneStep = id => {
+    const matches = workout.steps.filter(step => step.id === id);
+    return matches.length === 1 ? matches[0] : null;
+  };
+  const run = oneStep('run'), warm = oneStep('run-warmup'), cool = oneStep('run-cooldown');
+  const title = run && hillDistanceTitle.exec(run.title);
+  const detail = run && /^(\d+)\s*×\s*(\d+(?:[.,]\d{1,3})?)\s*km\s*\((\d+)\s*m\) kontrolliert bergauf beschleunigen, Anstrengung\s+(\d+)–(\d+)\/10, kein maximaler Sprint\./u.exec(run.details);
+  const recoveries = [...String(run?.details || '').matchAll(/Nach jedem Anlauf (\d+(?:[.,]\d{1,3})?) km langsam gehen \((\d+) Erholungswege, auch nach dem letzten Anlauf\)\./gu)];
+  const warmTitle = warm && /^Einlaufen\s*·\s*(\d+(?:[.,]\d{1,3})?)\s*km$/u.exec(warm.title);
+  const warmDetail = warm && /^(\d+(?:[.,]\d{1,3})?)\s*km(?:\s|$)/u.exec(warm.details);
+  const coolTitle = cool && /^Auslaufen\s*·\s*(\d+(?:[.,]\d{1,3})?)\s*km$/u.exec(cool.title);
+  const coolDetail = cool && /^(\d+(?:[.,]\d{1,3})?)\s*km(?:\s|$)/u.exec(cool.details);
+  if (!title || !detail || recoveries.length !== 1 || !warmTitle || !warmDetail || !coolTitle || !coolDetail ||
+      (String(run?.details || '').match(/Nach jedem Anlauf/g) || []).length !== 1) {
+    throw new Error('Die Berganlauf-Strecken können nicht zuverlässig gelesen werden. Keine Übertragung.');
+  }
+  const total = hillMeters(workout.runDistanceKm), reps = Number(title[1]);
+  const fast = hillMeters(title[2]), recover = hillMeters(recoveries[0][1]), recoveryCount = Number(recoveries[0][2]);
+  const warmMeters = hillMeters(warmTitle[1]), coolMeters = hillMeters(coolTitle[1]);
+  const low = Number(detail[4]), high = Number(detail[5]);
+  if (reps < 2 || reps > 8 || fast < 20 || fast > 100 || recover < 100 || recover > 500 ||
+      warmMeters < 500 || warmMeters > 5000 || coolMeters < 500 || coolMeters > 5000 ||
+      reps !== Number(detail[1]) || fast !== hillMeters(detail[2]) || fast !== Number(detail[3]) ||
+      recoveryCount !== reps || warmMeters !== hillMeters(warmDetail[1]) || coolMeters !== hillMeters(coolDetail[1]) ||
+      low < 5 || high > 8 || low > high ||
+      total !== warmMeters + reps * fast + recoveryCount * recover + coolMeters) {
+    throw new Error('Berganlauf-Wiederholungen, Erholungswege oder Gesamtdistanz widersprechen dem Plan. Keine Übertragung.');
+  }
+  return {kind: 'hill-distance', total, reps, fast, recover, recoveryCount, warmMeters, coolMeters,
+    effort: low + '–' + high + '/10'};
+}
+
 export function structuredRun(workout) {
   if (!canSyncRunningWorkout(workout)) {
     throw new Error('Für dieses Training fehlen eindeutige Laufabschnitte. Es wird nichts übertragen.');
   }
   if (workout.runKind === 'interval' && workout.steps.some(step => step.id === 'run' && hillTitle.test(step.title))) {
     return structuredHillRun(workout);
+  }
+  if (workout.runKind === 'interval' && workout.steps.some(step => step.id === 'run' && hillDistanceTitle.test(step.title))) {
+    return structuredDistanceHillRun(workout);
   }
   const total = Math.round(workout.runDistanceKm * 1000);
   if (workout.runKind === 'easy') {
@@ -116,6 +163,16 @@ export function buildIntervalsEvent(workout, planId) {
       lines.push('- Gehen oder stehen, vollstaendig erholen ' + timeToken(run.recoverSeconds) + ' intensity=recovery');
     }
     lines.push('', 'Auslaufen', '- Locker auslaufen ' + timeToken(run.coolSeconds) + ' intensity=cooldown');
+  } else if (run.kind === 'hill-distance') {
+    lines = ['Aufwaermen', '- Locker einlaufen ' + distanceToken(run.warmMeters) + ' intensity=warmup',
+      '', 'Berganlaeufe kontrolliert; bei Glaette, Schmerzen oder Muedigkeit den schnellen Teil auslassen'];
+    for (let i = 0; i < run.reps; i++) {
+      lines.push('- Kontrolliert bergauf, Anstrengung ' + run.effort.replace('–', ' bis ').replace('/10', ' von 10') +
+        ', kein Vollgas ' + distanceToken(run.fast) + ' intensity=active');
+      lines.push('- Langsam zurueckgehen, vollstaendig erholen; bei Bedarf Uhr pausieren ' +
+        distanceToken(run.recover) + ' intensity=recovery');
+    }
+    lines.push('', 'Auslaufen', '- Locker auslaufen ' + distanceToken(run.coolMeters) + ' intensity=cooldown');
   } else {
     lines = [
       'Aufwaermen',

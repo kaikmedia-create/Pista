@@ -2,13 +2,21 @@
 
 The current UI uses two pages, complete weekly lists, a single whole-workout completion state and one PDF entry point on the progress page. The original Backyard reference is retained only as historical design context.
 
+## 3.8.2: distance hill update gate
+
+Run `npm run check`, `npm test` and every browser suite before publication. `tests/update-v382.test.js` has ten separately numbered cases against the frozen, normalized published 3.8.1 plan. They check exact doses/totals; unchanged calendar, strength and technique; selective migration and all progress; completed history; edits/moves/deletions; late updates; skipped revisions and protected mixed history; backup round trips; newer/foreign plans; and matching exports/stable remote IDs. `npm run test:update` runs these ten plus the ten established December cases.
+
+`tests/hill-distance-sync.test.js` checks whole-metre calculations, distance-only watch steps, every recovery including the last, schema-v1 round trips, decimal notation, contradictory input, implausible distances, stable event IDs, validation before any batch write and non-mutation of progress. The legacy timed-hill export tests remain active, and ordinary easy/interval exports are checked against exact expected text. All API calls use mocks.
+
+`python tests/update_v382_browser_test.py` restores the real published 3.8.1 files from commit `64b24bc39ae0fbd68df3f1eb8da163e499da2c64` and verifies its release/asset hashes. Chromium and WebKit each test one-click upgrade to 3.8.2, exact automatic snapshots without overwriting existing revision-5 backups, preservation of notes/flags with an old tab still open, precise distances in mobile/desktop views and PDFs, and offline reload. The four recorded checks per engine are written to `test-results/update-v382-results.json`. The broader existing storage-failure and updater tests also target this release.
+
 ## 3.8.1: one-click update regression gate
 
 `tests/pwa-update.test.js` contains ten independent regression cases for the complete Aktualisieren action: discovery after startup, unavailable metadata, non-disruptive background checking, an installing worker, a missed first version reply, a lost controllerchange event, repeated clicks, a late note and failed save guard, offline activation, and a transient release mismatch. The same suite against the unchanged published `fcc2d09` reproduces eight failures; all ten pass with the repair. `tests/pwa-downgrade.test.js` separately rejects older workers, including the metadata-failure fallback.
 
 `python tests/pwa_single_click_browser_test.py` uses real Chromium and WebKit service workers. It upgrades the independently archived 3.7 and original published 3.8 clients with exactly one visible update click. A synthetic predecessor additionally checks a single click before discovery, a 503 from version.json, and a missed version reply/controllerchange. The update path must not close/reopen the app, clear storage, unregister the worker, require a manual backup, or reload another open tab. Progress, automatic snapshots and offline use are checked. The original 3.8 files are restored from Git commit `0c58be7644b7c12a5382113c3492732c6939bda1`, so CI checks out the repository history as well.
 
-The existing 3.7 migration/browser suite now targets 3.8.1, with its published predecessor fixture unchanged. All prior storage-failure protections remain required.
+The existing 3.7 migration/browser suite now targets 3.8.2, with its published predecessor fixture unchanged. All prior storage-failure protections remain required.
 
 `tests/pwa-legacy.test.js` also covers a new page already served by the legacy network-first worker: a waiting worker with the page's same release ID must still activate and replace the old cache. `tests/pwa-downgrade.test.js` prevents older active or waiting workers from being offered as an update.
 
@@ -16,9 +24,9 @@ The existing 3.7 migration/browser suite now targets 3.8.1, with its published p
 
 ## 3.8 publication gate
 
-Before publishing the December update, run `npm run check`, `npm test` and all browser suites. The ten explicitly numbered independent tests in `tests/update-v38.test.js` are also available as `npm run test:update`. They cover the effective date, unchanged historical/calendar data, pull-up dosage, timed hill sessions, unaffected running work, migrations from revision 4/3/mixed histories, all progress fields, personal changes and deletions, late installations, and backup/idempotence behavior. They use independent published plan fixtures rather than regenerating the old plan from new code.
+The ten explicitly numbered independent tests in `tests/update-v38.test.js` cover the effective date, unchanged historical/calendar data, pull-up dosage, current hill prescriptions, unaffected running work, migrations from revision 4/3/mixed histories, all progress fields, personal changes and deletions, late installations, and backup/idempotence behavior. They use independent published plan fixtures rather than regenerating the old plan from new code.
 
-`tests/update_v38_browser_test.py` uses the real published 3.7 release from commit `80d8ab0b8204c51932a41a996fc0b61ea02695ef`, with archive and asset digests verified. In each browser it tests the real service-worker update, a still-open old tab, responsive workout details/PDF, offline reload, and separate failures in the pre-update snapshot, revision backup, and primary state write. Results are saved as `test-results/update-v38-results.json`. The old 3.5 upgrade tests remain active; their expected destination is now revision 5, and open historical November workouts are explicitly preserved.
+`tests/update_v38_browser_test.py` uses the real published 3.7 release from commit `80d8ab0b8204c51932a41a996fc0b61ea02695ef`, with archive and asset digests verified. In each browser it tests the real service-worker update, a still-open old tab, responsive workout details/PDF, offline reload, and separate failures in the pre-update snapshot, revision backup, and primary state write. Results are saved as `test-results/update-v38-results.json`. The old 3.5 upgrade tests remain active; their expected destination is now revision 6, and open historical November workouts are explicitly preserved.
 
 The dedicated `tests/hill-sync.test.js` checks eight-second efforts, recovery after every repetition, time totals, schema-v1 round trips, stable external IDs, rejection of contradictory input before any upload, and non-mutation of progress. API calls in these tests are mocked; no athlete account is contacted. The ordinary Intervals.icu regression suite remains active.
 

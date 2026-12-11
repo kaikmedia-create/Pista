@@ -10,6 +10,7 @@ const datesFor=id=>plan.workouts.filter(w=>w.steps.some(s=>s.id===id)).map(w=>w.
 const techniqueDates=['2026-11-14','2026-11-28','2026-12-12','2027-01-02','2027-01-16','2027-01-30'];
 const bodyDates=['2026-11-11','2026-11-25','2026-12-16','2027-01-06'];
 const paceDates=['2026-12-09','2026-12-30','2027-01-20'];
+const isHill=workout=>/^Berganläufe ·/.test(workout.steps.find(s=>s.id==='run')?.title||'');
 
 test('the added exercises are limited to six technique, four body-check and three time-guess sessions',()=>{
   assert.deepEqual(datesFor('knee-march'),techniqueDates);
@@ -28,7 +29,7 @@ test('drills retain their pre-December baseline and every calendar window throug
     const {steps:oldSteps,...oldMetadata}=old;
     for(const key of ['id','date','startTime','endTime','durationMinutes','type','sessionCode','optional','weekNumber'])assert.deepEqual(metadata[key],oldMetadata[key],workout.id+' '+key);
     if(workout.date<'2026-12-11')assert.deepEqual(metadata,oldMetadata,workout.id);
-    if(workout.runKind==='interval'&&workout.runDistanceKm>0){
+    if(workout.runKind==='interval'&&!isHill(workout)){
       if(workout.date<'2026-12-11')assert.deepEqual(steps.filter(s=>!['run-warmup','knee-march','quick-feet','run'].includes(s.id)),oldSteps.filter(s=>s.id!=='run'),workout.id);
       const main=steps.find(s=>s.id==='run'),oldMain=oldSteps.find(s=>s.id==='run');
       assert.equal(main.title,oldMain.title,workout.id);
@@ -43,19 +44,25 @@ test('technique comes after one warm-up and before intervals with no extra runni
     const workout=plan.workouts.find(w=>w.date===date);
     assert.equal(workout.runKind,'interval');
     assert.deepEqual(workout.steps.slice(0,4).map(s=>s.id),['run-warmup','knee-march','quick-feet','run']);
-    assert.match(workout.steps[0].details,/2–3 Min/);
     assert.match(workout.steps[0].details,/Restmüdigkeit, Schmerzen/);
     assert.match(workout.steps[0].details,/wenn die Intervalle heute entfallen/);
     assert.match(workout.steps[1].title,/2 × 15 m/);
     assert.match(workout.steps[2].title,/am Platz.*2 × 10 Sek/);
     assert.match(workout.steps[2].details,/20 Sek\. Pause/);
-    if(workout.runDistanceKm>0){
+    if(!isHill(workout)){
+      assert.match(workout.steps[0].details,/2–3 Min/);
       assert.match(workout.steps[3].details,/Mit dem Einlaufen insgesamt/);
       assert.equal(workout.steps.map(s=>s.details).join(' ').match(/1,4 km/g)?.length,1,workout.id);
     }else{
-      assert.match(workout.steps[0].title,/12 Min/);
-      assert.match(workout.steps[3].details,/120 Sek\. gehen oder stehen/);
+      assert.equal(workout.steps[0].title,'Einlaufen · 1,50 km');
+      assert.match(workout.steps[0].details,/Technikübungen bleiben leicht/);
+      assert.doesNotMatch(workout.steps[0].details,/\d+\s*(?:Min\.|Sek\.)/);
+      assert.match(workout.steps[3].title,/× 0,04 km$/);
+      assert.match(workout.steps[3].details,/Nach jedem Anlauf 0,20 km.*gehen/);
       assert.equal(workout.steps[4].id,'run-cooldown');
+      assert.equal(workout.steps[4].title,'Auslaufen · 1,00 km');
+      const earlier=plan.workouts.find(w=>w.date==='2026-12-12');
+      assert.deepEqual(workout.steps.slice(1,3),earlier.steps.slice(1,3),'The distance update preserves both technique drills verbatim');
     }
   }
 });

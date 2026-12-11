@@ -15,7 +15,7 @@ test('3.5 gains the new future instructions without mutating its input or progre
   const previous=previousState();
   previous.progress['tpab-2026-11-14-b']={done:false,steps:{run:true},note:'Meine Notiz bleibt.\nÄ, ö, ß und 🏃',completedAt:null};
   const before=JSON.stringify(previous),next=updateClientPlanState(previous);
-  assert.equal(PLAN_REVISION,5);
+  assert.equal(PLAN_REVISION,6);
   assert.equal(JSON.stringify(previous),before);
   assert.equal(next.plan.revision,PLAN_REVISION);
   assert.equal(next.plan.workouts.length,91);

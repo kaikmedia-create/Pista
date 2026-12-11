@@ -39,8 +39,36 @@ test('running exports preserve distance totals or explicit timed hill totals', (
       assert.equal(model.warmMeters + model.fast * model.reps +
         model.recover * (model.reps - 1) + model.coolMeters, model.total, w.id);
     }
+    if (model.kind === 'hill-distance') {
+      assert.equal((event.description.match(/intensity=active/g) || []).length, model.reps, w.id);
+      assert.equal((event.description.match(/intensity=recovery/g) || []).length, model.recoveryCount, w.id);
+      assert.equal((event.description.match(/intensity=warmup/g) || []).length, 1, w.id);
+      assert.equal((event.description.match(/intensity=cooldown/g) || []).length, 1, w.id);
+      assert.equal(model.recoveryCount, model.reps, w.id);
+      assert.equal(model.warmMeters + model.fast * model.reps +
+        model.recover * model.recoveryCount + model.coolMeters, model.total, w.id);
+      assert.doesNotMatch(event.description, /\b\d+(?:m|s|h)\b/, w.id);
+    }
     assert.equal(event.external_id, 'pista:v1:' + TRAINING_PLAN.id + ':' + w.id);
   }
+});
+test('ordinary distance run descriptions remain byte-identical after adding distance hills', () => {
+  assert.equal(buildIntervalsEvent(easy,TRAINING_PLAN.id).description,
+    'Dauerlauf\n- Locker im Sprechtempo, Zone 2 (Anstrengung 3 bis 4 von 10) 4km intensity=active');
+  assert.equal(buildIntervalsEvent(run,TRAINING_PLAN.id).description,`Aufwaermen
+- Locker einlaufen 1400mtr intensity=warmup
+
+Intervalle kontrolliert, kein Sprint
+- Zuegig, Anstrengung 6 von 10 200mtr intensity=active
+- Sehr locker traben 200mtr intensity=recovery
+- Zuegig, Anstrengung 6 von 10 200mtr intensity=active
+- Sehr locker traben 200mtr intensity=recovery
+- Zuegig, Anstrengung 6 von 10 200mtr intensity=active
+- Sehr locker traben 200mtr intensity=recovery
+- Zuegig, Anstrengung 6 von 10 200mtr intensity=active
+
+Auslaufen
+- Locker auslaufen 1200mtr intensity=cooldown`);
 });
 test('5 x 400 metre plan uses four, not five, recovery intervals', () => {
   const model = structuredRun(workout('tpab-2027-01-23-b'));

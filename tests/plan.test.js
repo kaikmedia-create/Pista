@@ -41,15 +41,23 @@ test('every week has seven entries, two runs, two or three strength sessions and
   }
 });
 
-test('running progression includes recovery weeks and all warmup/recovery/cooldown distance, never more than 5 km',()=>{
-  const totals=[8,8,8.2,8,8.4,8.6,8,8.6,9.1,9.3,10,10];
+test('running progression includes all warmup/recovery/cooldown distance and hill walking, never more than 5 km',()=>{
+  const totalMeters=[8000,8000,8200,8000,8400,7860,8000,8100,9100,8740,10000,10000];
+  const hillMeters=new Map([[6,3460],[8,3700],[10,3940]]);
   for(const w of RUN_SCHEDULE){
-    const runs=workouts.filter(x=>x.weekNumber===w.number&&x.runDistanceKm>0);
-    const timed=workouts.filter(x=>x.weekNumber===w.number&&x.runKind==='interval'&&!x.runDistanceKm);
-    assert.equal(Math.round(runs.reduce((s,x)=>s+x.runDistanceKm,0)*10)/10,timed.length?w.a:totals[w.number-1]);
-    assert.equal(runs.filter(x=>x.runKind==='interval').length,timed.length?0:1);
+    const runs=workouts.filter(x=>x.weekNumber===w.number&&['easy','interval'].includes(x.runKind));
+    const hills=runs.filter(x=>/^Berganläufe ·/.test(x.steps.find(s=>s.id==='run')?.title||''));
+    const ordinary=runs.filter(x=>!hills.includes(x));
+    assert.equal(runs.length,2);
+    assert.equal(runs.reduce((sum,run)=>sum+Math.round(run.runDistanceKm*1000),0),totalMeters[w.number-1],`Week ${w.number}: include every walking recovery without rounding to tenths`);
+    assert.equal(runs.filter(x=>x.runKind==='interval').length,1);
     assert.equal(runs.filter(x=>x.runKind==='check').length,0);
-    for(const run of runs){
+    assert.equal(hills.length,hillMeters.has(w.number)?1:0);
+    for(const run of hills){
+      assert.equal(Math.round(run.runDistanceKm*1000),hillMeters.get(w.number));
+      assert.match(run.durationLabel,/km inkl\. Gehpausen \+ Kraft$/);
+    }
+    for(const run of ordinary){
       assert.ok(run.runDistanceKm<=5&&run.runDistanceKm>=4);
       const mainRun=run.steps.find(s=>s.id==='run');
       assert.ok(mainRun,'Each running workout retains its stable main run block.');
@@ -59,7 +67,7 @@ test('running progression includes recovery weeks and all warmup/recovery/cooldo
       assert.match(run.instructions,/Uni-Sport/);
       assert.match(run.instructions,/Glätte/);
     }
-    if(w.reps&&!timed.length){
+    if(w.reps&&!hills.length){
       assert.equal(1400+w.reps*w.repM+(w.reps-1)*w.recoveryM+w.coolM,w.b*1000);
       assert.match(runs[1].steps.find(s=>s.id==='run').details,/Puls.*verzögert/);
       assert.match(runs[1].steps.find(s=>s.id==='run').details,/kein Sprint/);

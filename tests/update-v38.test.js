@@ -4,16 +4,18 @@ import {readFileSync} from 'node:fs';
 import {TRAINING_PLAN,PLAN_REVISION,exerciseHelpFor,updateClientPlanState} from '../training-plan.js';
 import {normalizePlan,normalizeState,parseImport,setDone,stats,STORAGE_KEY,BACKUP_KEY} from '../core.js';
 
-// Published fixtures are independent inputs: never regenerate them from 3.8.
-const fixtures=Object.fromEntries(['35','37'].map(version=>[
+// Published fixtures are independent inputs: never regenerate them from the current plan.
+const fixtures=Object.fromEntries(['35','37','381'].map(version=>[
   version,JSON.parse(readFileSync(new URL(`./fixtures/plan-v${version}.json`,import.meta.url),'utf8'))
 ]));
 const previous=normalizePlan(fixtures['37']);
+const released=normalizePlan(fixtures['381']);
 const current=normalizePlan(TRAINING_PLAN);
 const from='2026-12-11';
 const hills=new Map([['2026-12-19',4],['2027-01-02',5],['2027-01-16',6]]);
 const currentById=new Map(current.workouts.map(w=>[w.id,w]));
 const oldById=new Map(previous.workouts.map(w=>[w.id,w]));
+const releasedById=new Map(released.workouts.map(w=>[w.id,w]));
 const stateFor=(version='37')=>normalizeState({version:1,plan:structuredClone(fixtures[version]),progress:{},updatedAt:'2026-12-10T17:14:00.000Z'});
 const find=(state,id)=>state.plan.workouts.find(w=>w.id===id);
 const on=(date,code)=>current.workouts.find(w=>w.date===date&&(!code||w.sessionCode===code));
@@ -22,7 +24,7 @@ const without=(value,keys)=>Object.fromEntries(Object.entries(value).filter(([ke
 const textOf=workout=>[workout.instructions,workout.zone,...workout.steps.map(s=>`${s.title} ${s.details}`)].join('\n');
 
 test('3.8 / 01 — the December boundary preserves historical entries, every ID and every calendar window',()=>{
-  assert.equal(PLAN_REVISION,5);
+  assert.equal(PLAN_REVISION,6);
   assert.equal(current.workouts.length,91);
   assert.equal(new Set(current.workouts.map(w=>w.id)).size,91);
   assert.deepEqual(current.workouts.map(w=>w.id),previous.workouts.map(w=>w.id));
@@ -85,26 +87,35 @@ test('3.8 / 02 — two weekly pull-up blocks use conservative doses and retain t
   }
 });
 
-test('3.8 / 03 — exactly three hill replacements include warm-up, full recovery, alternatives and honest duration',()=>{
+test('3.8 / 03 — exactly three hill replacements use distances for warm-up, short efforts, every walking recovery and cooldown',()=>{
   const actual=current.workouts.filter(w=>/Berganläufe/.test(block(w,'run')?.title||''));
   assert.deepEqual(actual.map(w=>w.date),[...hills.keys()]);
   for(const workout of actual){
     const reps=hills.get(workout.date),main=block(workout,'run');
     assert.equal(workout.runKind,'interval');
-    assert.equal(workout.runDistanceKm,0,'A timed hill session must not invent a measured distance');
+    const meters=1500+reps*(40+200)+1000;
+    assert.equal(Math.round(workout.runDistanceKm*1000),meters,'Planned distance includes the final walking recovery');
     assert.equal(workout.durationMinutes,95,'The original calendar reservation stays intact');
-    assert.equal(workout.durationLabel,`ca. ${Math.ceil((12*60+reps*(8+120)+10*60)/60)} Min. Lauf & Gehpausen + Kraft`);
-    assert.match(block(workout,'run-warmup').title,/12 Min/);
-    assert.match(block(workout,'run-cooldown').title,/10 Min/);
-    assert.match(main.title,new RegExp(`${reps} × 8 Sek\\.`));
-    assert.match(main.details,/Nach jedem Anlauf 120 Sek\. gehen oder stehen/);
+    assert.equal(workout.durationLabel,`${(meters/1000).toFixed(2).replace('.',',')} km inkl. Gehpausen + Kraft`);
+    assert.equal(block(workout,'run-warmup').title,'Einlaufen · 1,50 km');
+    assert.match(block(workout,'run-warmup').details,/^1,50 km locker/);
+    assert.equal(block(workout,'run-cooldown').title,'Auslaufen · 1,00 km');
+    assert.match(block(workout,'run-cooldown').details,/^1,00 km (?:sehr )?locker/);
+    assert.equal(main.title,`Berganläufe · ${reps} × 0,04 km`);
+    assert.match(main.details,new RegExp(`^${reps} × 0,04 km`));
+    assert.match(main.details,/Nach jedem Anlauf 0,20 km.*gehen/);
+    assert.match(main.details,new RegExp(`${reps} Erholungswege, auch nach dem letzten Anlauf`));
     assert.match(main.details,/auch nach dem letzten Anlauf/);
     assert.match(main.details,/7–8\/10, kein maximaler Sprint/);
     assert.match(main.details,/flacher Strecke/);
+    assert.match(main.details,/Ohne geeigneten Hügel[^.\n]*0,04(?: |-)?km/);
+    assert.match(main.details,/gut erholt/);
+    assert.match(main.details,/länger/);
+    assert.doesNotMatch([workout.title,workout.description,workout.focus,workout.weekGoal,main.title,main.details,workout.instructions].join('\n'),/8\s*[-–]?\s*(?:Sek|Sekunden)|120\s*Sek|12\s*Min\.|10\s*Min\.|Lauf nach Zeit|Distanz ergibt sich aus dem Tempo/);
     assert.match(workout.instructions,/Tageslicht/);
     assert.match(workout.instructions,/Glätte/);
     assert.match(workout.instructions,/Rolle oder Pause/);
-    assert.match(workout.instructions,/ersetzen.*langen Intervalle vollständig/);
+    assert.match(workout.instructions,/^Berganläufe ersetzen die langen Intervalle\./);
     assert.doesNotMatch(textOf(workout),/Keine geplanten Gehblöcke/);
     if(reps>4)assert.match(main.details,/nur steigern.*gut vertragen.*sonst/s);
     const ids=workout.steps.map(s=>s.id);
@@ -133,6 +144,15 @@ test('3.8 / 04 — ordinary intervals, easy running and existing technique expla
       assert.equal(exerciseHelpFor({...block(workout,id),details:'Meine eigene Ausführung'}),'');
     }
   }
+  for(const workout of current.workouts){
+    const shipped=releasedById.get(workout.id);
+    if(!hills.has(workout.date)){
+      assert.deepEqual(without(workout,['weekGoal']),without(shipped,['weekGoal']),`${workout.id}: the distance update changes no other workload`);
+    }else{
+      const runBlocks=new Set(['run-warmup','run','run-cooldown']);
+      assert.deepEqual(workout.steps.filter(s=>!runBlocks.has(s.id)),shipped.steps.filter(s=>!runBlocks.has(s.id)),`${workout.id}: strength and technique stay exactly as shipped`);
+    }
+  }
 });
 
 test('3.8 / 05 — a real revision-4 state upgrades future entries without mutating input or partial progress',()=>{
@@ -141,7 +161,7 @@ test('3.8 / 05 — a real revision-4 state upgrades future entries without mutat
   const input=JSON.stringify(state),next=updateClientPlanState(state);
   assert.equal(state.plan.revision,4);
   assert.equal(JSON.stringify(state),input);
-  assert.equal(next.plan.revision,5);
+  assert.equal(next.plan.revision,6);
   assert.equal(next.updatedAt,state.updatedAt);
   assert.deepEqual(next.progress,state.progress);
   assert.equal(next.progress[id].steps.row,true);
@@ -201,7 +221,7 @@ test('3.8 / 08 — late installation preserves every earlier open day and invali
         assert.deepEqual(find(next,old.id),old.date<cutoff?old:currentById.get(old.id),`${version} / ${cutoff} / ${old.id}`);
       }
       assert.deepEqual(next.progress,state.progress);
-      assert.equal(next.plan.revision,5);
+      assert.equal(next.plan.revision,6);
     }
   }
   for(const invalidOrEarly of [undefined,null,'not-a-date','2026-11-11','2026-12-10','2026-13-40']){
@@ -243,7 +263,7 @@ test('3.8 / 10 — backup/restore, repeated opening and independent clients reta
   find(next,id).steps[0].details='Changed only in this client';
   assert.deepEqual(find(independent,id),currentById.get(id));
   assert.deepEqual(normalizePlan(TRAINING_PLAN).workouts.find(w=>w.id===id),currentById.get(id));
-  for(const revision of [5,6]){
+  for(const revision of [6,7]){
     const newer=stateFor();newer.plan.revision=revision;
     newer.plan.workouts=newer.plan.workouts.filter(w=>w.id!==id);
     assert.strictEqual(updateClientPlanState(newer),newer);

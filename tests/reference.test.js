@@ -59,8 +59,22 @@ test('rejects invalid target dates, malformed weekly plans and executable input'
  assert.throws(()=>parseImport('const PLAN = [];'),/Ungültiges JSON/);
 });
 
-test('timed hill weeks count both runs without presenting the easy distance as the full weekly distance',()=>{
+test('distance-based hill weeks count both runs and show exact weekly distances including walking recovery',()=>{
  const plan=normalizePlan(TRAINING_PLAN);
+ for(const [date,total] of [['2026-12-19',7.86],['2027-01-02',8.10],['2027-01-16',8.74]]){
+  const html=trackerView({plan,progress:{}},{today:date,selected:date},()=>'<svg></svg>');
+  const volume=html.match(/<p class="by-week-goal by-week-volume">([^<]*)<\/p>/)?.[1];
+  assert.ok(volume,`${date}: weekly volume is visible`);
+  assert.match(volume,/^2 Läufe · 1 Intervalltraining ·/);
+  const distance=volume.match(/Intervalltraining · (\d+,\d+) km/)?.[1];
+  assert.equal(Number(distance?.replace(',','.')),total,`${date}: exact weekly distance, including every recovery`);
+  assert.match(volume,/inkl\. Geh(?:pausen|strecken)/);
+  assert.doesNotMatch(volume,/Lauf nach Zeit|4,4 km gesamt|4,8 km gesamt/);
+ }
+});
+
+test('preserved timed hill history still counts both runs without pretending to have a full weekly distance',()=>{
+ const plan=normalizePlan(JSON.parse(readFileSync(new URL('./fixtures/plan-v381.json',import.meta.url),'utf8')));
  const html=trackerView({plan,progress:{}},{today:'2026-12-19',selected:'2026-12-19'},()=>'<svg></svg>');
  assert.match(html,/2 Läufe · 1 Intervalltraining · 4,4 km \+ 1 Lauf nach Zeit/);
  assert.doesNotMatch(html,/4,4 km gesamt/);
@@ -72,5 +86,6 @@ test('a late update displays the actual upcoming hill session goal while histori
  const monday=state.plan.workouts.find(w=>w.date==='2027-01-11');
  assert.equal(monday.weekGoal,old.workouts.find(w=>w.date==='2027-01-11').weekGoal);
  const group=groupedWeeks(state.plan).find(g=>g.start==='2027-01-11');
- assert.match(group.goal,/6 × 8 Sek\. bergauf/);
+ assert.match(group.goal,/6 × 0,04 km bergauf/);
+ assert.doesNotMatch(group.goal,/8 Sek\.|4 × 400 m/);
 });

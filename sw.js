@@ -1,6 +1,6 @@
 // Versioned app shell only. Haken, notes and imported plans stay in localStorage.
 // Release builder stamps the import URL so Safari detects changes to the main worker.
-importScripts('./version.js?build=365cf23531a14ab92a4ec7046ebc6b30bbe6932df83527e173bea027835e8c8a');
+importScripts('./version.js?build=be70e9a8b72e7507f5e0267147e8a8ba36bcc3769276bec0224f47385396ef0f');
 const RELEASE=globalThis.PISTA_RELEASE;
 const CACHE='pista-shell-'+RELEASE.id;
 const ROOT=self.registration.scope;

@@ -40,7 +40,9 @@ export function trackerView(state,{today=iso(),selected=today}={},icon) {
     const index=groups.indexOf(active);
     const runs=active.workouts.filter(w=>w.runDistanceKm>0||['easy','interval'].includes(w.runKind)),runTotal=runs.reduce((n,w)=>n+w.runDistanceKm,0),strengthCount=active.workouts.filter(w=>w.steps.some(s=>s.id==='pushups')&&w.sessionCode!=='START').length;
     const timed=runs.filter(w=>!w.runDistanceKm).length;
-    const distanceSummary=timed?`${runTotal.toFixed(1).replace('.',',')} km + ${timed} Lauf nach Zeit`:`${runTotal.toFixed(1).replace('.',',')} km gesamt`;
+    const includesWalks=runs.some(w=>w.runDistanceKm>0&&w.durationLabel.includes('inkl. Gehpausen'));
+    const distance=new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:3}).format(runTotal);
+    const distanceSummary=(timed?`${distance} km + ${timed} Lauf nach Zeit`:`${distance} km gesamt`)+(includesWalks?' inkl. Gehpausen':'');
     const volume=runs.length?`<p class="by-week-goal by-week-volume">${runs.length} Läufe · ${runs.filter(w=>w.runKind==='interval').length} Intervalltraining · ${distanceSummary} · ${strengthCount} Krafteinheiten</p>`:'';
     content+=`<section aria-label="Aktive Trainingswoche"><div class="by-active-week"><div class="by-week-heading"><h2>${active.number===0?'Einstiegswoche':'Woche '+active.number}</h2><span>${e(shortRange(active))}</span></div><div class="calendar-controls"><button class="icon-btn" data-action="previous" aria-label="Vorherige Woche" ${index===0?'disabled':''}>${icon('left')}</button><button class="icon-btn" data-action="next" aria-label="Nächste Woche" ${index===groups.length-1?'disabled':''}>${icon('right')}</button></div></div>${active.goal?`<p class="by-week-goal">${e(active.goal)}</p>`:''}${volume}${days(active.start,active.end).map(value=>{const entries=active.workouts.filter(w=>w.date===value);return entries.length?entries.map(card).join(''):missingDay(value);}).join('')}</section>`;
   } else content+='<div class="empty">Noch keine Einheiten. Importiere deinen Trainingsplan, um zu starten.</div>';

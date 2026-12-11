@@ -198,7 +198,7 @@ export function createTrainingPDF(state,mode,anchor,options=false) {
       paragraph(breakdown(list,s),{size:9.2,bold:true,color:BLUE,gap:3});
       if(pages.length===1&&groups.size>1)paragraph(`Gesamter Export: ${summaryText(selected,summary,{empty:true})}  |  ${breakdown(selected,summary)}`,{size:8,color:GRAY,gap:3});
       else paragraph(`${summaryText(list,s,{empty:true})} - ein Haken pro ganzem Workout oder Ruhetag.`,{size:8,color:GRAY,gap:3});
-      const goal=list.find(w=>w.weekGoal)?.weekGoal;
+      const goal=list.find(w=>w.runKind==='interval'&&w.weekGoal)?.weekGoal||list.find(w=>w.weekGoal)?.weekGoal;
       if(goal)paragraph('Wochenziel: '+goal,{size:9,color:GRAY,gap:10});
       else y+=8;
       y+=8;tableHeader();

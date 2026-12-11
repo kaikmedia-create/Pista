@@ -155,8 +155,8 @@ def restore_v38(parent):
 
 def prepare_releases(parent):
     roots, previous_release, release = make_releases(ROOT, parent)
-    assert release['version'] == '3.8.1', 'Run release:build for 3.8.1 before these tests'
-    verify_release(roots['current'], '3.8.1')
+    assert release['version'] == '3.8.2', 'Run release:build for 3.8.2 before these tests'
+    verify_release(roots['current'], '3.8.2')
     roots['v37'] = restore_v37(parent)
     roots['v38'] = restore_v38(parent)
     roots['fault'] = parent / 'fault-current' / 'Pista'
@@ -165,7 +165,7 @@ def prepare_releases(parent):
     worker.write_text(LOST_REPLY + worker.read_text())
     subprocess.run(['node', 'scripts/build-release.mjs'], cwd=roots['fault'],
                    capture_output=True, text=True, check=True)
-    verify_release(roots['fault'], '3.8.1')
+    verify_release(roots['fault'], '3.8.2')
     return roots
 
 
@@ -376,11 +376,11 @@ def run_case(browser, engine, case, roots, server, url):
         expect(page.locator('.plan-intro h2')).to_have_text('Dein Plan bis Januar')
         wait_for_page_condition(page, '() => globalThis.PISTA_RELEASE?.id === ' + json.dumps(new_release['id']))
         assert page.evaluate(WORKER_VERSION)['id'] == new_release['id']
-        assert json.loads(raw(page))['plan']['revision'] == 5
+        assert json.loads(raw(page))['plan']['revision'] == 6
         assert_preserved(before, json.loads(raw(page)))
         assert raw(page, SNAPSHOT_KEY) == before_raw, 'The automatic snapshot must preserve the exact pre-update data'
         if case == 'published-v37':
-            assert raw(page, 'pista.plan-review.previous.r5') == before_raw
+            assert raw(page, 'pista.plan-review.previous.r6') == before_raw
         assert raw(page, 'pista.previous.v1') == 'Existing import backup stays'
         assert raw(page, 'test.unrelated.state') == 'Unrelated data stays'
         assert page.evaluate("async () => (await caches.keys()).includes('test-unrelated-cache')")

@@ -36,7 +36,7 @@ OUT.mkdir(exist_ok=True)
 ARCHIVE_SHA256 = '90e1e2ba034159f215163c62551a216cd9b8c428c87435a46c8e1dd90ee787ea'
 OLD_RELEASE_ID = '54d799758dd872eff9d44e84af4a19322cec7d7f53921de5e4bb21a535bdeff3'
 STATE_KEY = 'pista.state.v1'
-REVISION_BACKUP = 'pista.plan-review.previous.r5'
+REVISION_BACKUP = 'pista.plan-review.previous.r6'
 SNAPSHOT_KEY = 'pista.before-app-update.v1'
 CLOCK = """(() => {
     const OriginalDate=Date, now=OriginalDate.parse('2026-12-10T12:00:00+01:00');
@@ -93,7 +93,7 @@ def prepare_releases(parent):
         assert hashlib.sha256((previous / relative).read_bytes()).hexdigest() == digest
 
     release = json.loads((ROOT / 'version.json').read_text())
-    assert release['version'] == '3.8.1', 'Build the v3.8.1 release before running this suite'
+    assert release['version'] == '3.8.2', 'Build the v3.8.2 release before running this suite'
     assert release['id'] != OLD_RELEASE_ID
     current = parent / 'current' / 'Pista'
     for relative in set(release['assets']) | {'version.js', 'version.json', 'sw.js'}:
@@ -194,7 +194,7 @@ def assert_preserved(before, after, edited_note=None):
             assert new[wid] == workout, ('protected workout changed', wid)
     assert 'tpab-2027-01-06-a' not in new
     assert all(w['date'] != '2026-12-23' for w in new.values()), 'Moved source date was refilled'
-    assert after['plan']['revision'] == 5
+    assert after['plan']['revision'] == 6
 
 
 def offer_update(page, server, current):
@@ -235,7 +235,10 @@ def check_new_ui_and_pdf(page, engine):
         text = page.locator('#modal').inner_text()
         assert re.search(r'Berg|Hill', text, re.I), 'The first hill session must be visible'
         assert re.search(r'4\s*[×x]', text), 'The first hill session starts with four repetitions'
-        assert re.search(r'8\s*(?:s\b|Sek)', text), 'The first hill session uses eight-second runs'
+        assert re.search(r'(?:0,04\s*km|40\s*m)', text), 'The first hill session uses forty-metre runs'
+        assert re.search(r'(?:0,2(?:0)?\s*km|200\s*m)', text), 'Each hill run has its walking recovery'
+        assert '3,46' in text, 'The total includes warm-up, hill runs, walking recoveries and cooldown'
+        assert not re.search(r'8[-\s]*(?:Sek\.|Sekunden|s\b)', text), 'The migrated hill instructions must use distance'
         assert_layout(page)
         page.screenshot(path=str(OUT / f'{engine}-v38-hills-{width}.png'), full_page=True)
         close_dialog(page)
@@ -354,8 +357,8 @@ def run_storage_failure(browser, engine, server, url, previous, current, release
         Storage.prototype.setItem=function(key,value){
             const failure=sessionStorage.getItem('v38-storage-failure');
             const denied=(failure==='snapshot'&&key==='pista.before-app-update.v1') ||
-                (failure==='backup'&&key==='pista.plan-review.previous.r5') ||
-                (failure==='primary'&&key==='pista.state.v1'&&JSON.parse(value).plan.revision===5);
+                (failure==='backup'&&key==='pista.plan-review.previous.r6') ||
+                (failure==='primary'&&key==='pista.state.v1'&&JSON.parse(value).plan.revision===6);
             if(denied)throw new DOMException('Synthetic quota error','QuotaExceededError');
             return original.call(this,key,value);
         };

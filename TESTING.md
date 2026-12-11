@@ -2,6 +2,18 @@
 
 The current UI uses two pages, complete weekly lists, a single whole-workout completion state and one PDF entry point on the progress page. The original Backyard reference is retained only as historical design context.
 
+## 3.8.1: one-click update regression gate
+
+`tests/pwa-update.test.js` contains ten independent regression cases for the complete Aktualisieren action: discovery after startup, unavailable metadata, non-disruptive background checking, an installing worker, a missed first version reply, a lost controllerchange event, repeated clicks, a late note and failed save guard, offline activation, and a transient release mismatch. The same suite against the unchanged published `fcc2d09` reproduces eight failures; all ten pass with the repair. `tests/pwa-downgrade.test.js` separately rejects older workers, including the metadata-failure fallback.
+
+`python tests/pwa_single_click_browser_test.py` uses real Chromium and WebKit service workers. It upgrades the independently archived 3.7 and original published 3.8 clients with exactly one visible update click. A synthetic predecessor additionally checks a single click before discovery, a 503 from version.json, and a missed version reply/controllerchange. The update path must not close/reopen the app, clear storage, unregister the worker, require a manual backup, or reload another open tab. Progress, automatic snapshots and offline use are checked. The original 3.8 files are restored from Git commit `0c58be7644b7c12a5382113c3492732c6939bda1`, so CI checks out the repository history as well.
+
+The existing 3.7 migration/browser suite now targets 3.8.1, with its published predecessor fixture unchanged. All prior storage-failure protections remain required.
+
+`tests/pwa-legacy.test.js` also covers a new page already served by the legacy network-first worker: a waiting worker with the page's same release ID must still activate and replace the old cache. `tests/pwa-downgrade.test.js` prevents older active or waiting workers from being offered as an update.
+
+`tests/pwa-activation.test.js` covers a verified controller that remains `activating` while cache cleanup runs, including `clients.claim()` taking over during an in-progress check. The status check and explicit update cannot depend on a later `statechange` event in these cases.
+
 ## 3.8 publication gate
 
 Before publishing the December update, run `npm run check`, `npm test` and all browser suites. The ten explicitly numbered independent tests in `tests/update-v38.test.js` are also available as `npm run test:update`. They cover the effective date, unchanged historical/calendar data, pull-up dosage, timed hill sessions, unaffected running work, migrations from revision 4/3/mixed histories, all progress fields, personal changes and deletions, late installations, and backup/idempotence behavior. They use independent published plan fixtures rather than regenerating the old plan from new code.

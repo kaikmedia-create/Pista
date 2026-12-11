@@ -534,7 +534,8 @@ def run_pwa_checks(browser, engine, root, out, check):
             expect(page.locator('#app-check-button')).to_be_enabled(timeout=30000)
             page.locator('#app-check-button').click()
             expect(page.locator('#app-update-status')).to_have_attribute('data-status', 'current', timeout=30000)
-            expect(page.locator('#app-apply-button')).to_be_hidden()
+            expect(page.locator('#app-apply-button')).to_be_visible()
+            expect(page.locator('#app-apply-button')).to_be_enabled()
             close_modal()
 
         def install_controls():

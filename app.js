@@ -19,7 +19,7 @@ const GITHUB_PREF_KEY='pista.github.preferences.v1';
 let githubPreferences={};
 try{const value=JSON.parse(localStorage.getItem(GITHUB_PREF_KEY)||'{}');if(typeof value.repository==='string')githubPreferences.repository=parseGitHubRepository(value.repository);if(typeof value.exportedAt==='string'&&Number.isFinite(Date.parse(value.exportedAt)))githubPreferences.exportedAt=value.exportedAt;}catch{/* Optional non-secret preferences only. */}
 const modal=$('#modal');
-const pwa=createPwaManager({onChange:updatePwaUI});
+const pwa=createPwaManager({onChange:updatePwaUI,beforeReload:prepareAppUpdate});
 function setSaveStatus(ok=true) {const el=$('#save-status');el.textContent=ok?'Lokal gespeichert':'Nicht gespeichert';el.classList.toggle('failed',!ok);el.title=ok?'Automatisch in diesem Browser gespeichert. Kein Cloud-Sync.':'Bitte eine Sicherung herunterladen.';}
 function storageWarning(message) {const el=$('#storage-warning');el.hidden=!message;el.innerHTML=message?`${e(message)} <button data-action="backup">Sicherung herunterladen</button>${corruptRaw!==null?' <button data-action="corrupt-export">Originaldaten retten</button>':''}`:'';setSaveStatus(!message);}
 function upgradeStoredPlan(current,raw) {
@@ -166,10 +166,11 @@ function updateExportRange() {
 }
 
 function appSettings() {
-  return `<section class="app-panel" aria-label="Web-App und Updates"><div class="app-panel-heading"><h3>Pista als App</h3><span class="app-version">Version ${e(APP_VERSION)}</span></div><p>Direkt vom Startbildschirm öffnen – auch ohne Internet, sobald die App einmal vollständig geladen wurde.</p><button class="secondary full" id="app-install-button" data-action="install-app">${icon('download')}Web-App installieren</button><div class="app-update-panel"><p id="app-update-status" role="status" aria-live="polite" data-status="idle">Updates werden beim Öffnen geprüft.</p><div class="app-update-actions"><button class="secondary" id="app-check-button" data-action="check-update">${icon('refresh')}Nach Updates suchen</button><button class="primary" id="app-apply-button" data-action="apply-update" hidden>${icon('refresh')}Jetzt aktualisieren</button></div><small>Updates behalten deine Haken und Notizen. Die App bleibt installiert.</small></div></section>`;
+  return `<section class="app-panel" aria-label="Web-App und Updates"><div class="app-panel-heading"><h3>Pista als App</h3><span class="app-version">Version ${e(APP_VERSION)}</span></div><p>Direkt vom Startbildschirm öffnen – auch ohne Internet, sobald die App einmal vollständig geladen wurde.</p><button class="secondary full" id="app-install-button" data-action="install-app">${icon('download')}Web-App installieren</button><div class="app-update-panel"><p id="app-update-status" role="status" aria-live="polite" data-status="idle">Updates werden beim Öffnen geprüft.</p><div class="app-update-actions"><button class="primary" id="app-apply-button" data-action="apply-update">${icon('refresh')}Aktualisieren</button><button class="secondary" id="app-check-button" data-action="check-update">${icon('refresh')}Nach Updates suchen</button></div><small>Ein Tippen genügt: Updates werden gesucht und übernommen. Haken und Notizen bleiben erhalten.</small></div></section>`;
 }
 function updatePwaUI(snapshot) {
-  const busy=snapshot.status==='checking'||snapshot.status==='updating';
+  const busy=snapshot.status==='checking'||snapshot.status==='updating'||snapshot.applying;
+  const applying=snapshot.applying||snapshot.status==='updating';
   const available=snapshot.status==='available';
   const banner=$('#app-update-banner');
   if(banner){
@@ -182,7 +183,7 @@ function updatePwaUI(snapshot) {
   const check=$('#app-check-button');
   if(check){check.disabled=busy;check.innerHTML=icon('refresh')+(snapshot.status==='checking'?'Wird geprüft …':'Nach Updates suchen');}
   const apply=$('#app-apply-button');
-  if(apply){apply.hidden=!available&&snapshot.status!=='updating';apply.disabled=busy;apply.innerHTML=icon('refresh')+(snapshot.status==='updating'?'Wird aktualisiert …':'Jetzt aktualisieren');}
+  if(apply){apply.hidden=false;apply.disabled=applying;apply.innerHTML=icon('refresh')+(applying?'Wird aktualisiert …':'Aktualisieren');}
   const install=$('#app-install-button');
   if(install){install.disabled=snapshot.installed;install.innerHTML=icon(snapshot.installed?'check':'download')+(snapshot.installed?'Als Web-App geöffnet':'Web-App installieren');}
 }
@@ -194,20 +195,24 @@ function openInstallHelp() {
     :isAndroid
       ?'<li>Öffne Pista in <strong>Chrome</strong>.</li><li>Öffne das Menü <strong>⋮</strong> und wähle <strong>Installieren und Verknüpfung erstellen</strong> bzw. <strong>App installieren</strong>.</li><li>Bestätige <strong>Installieren</strong>. Danach öffnest du Pista über das App-Symbol.</li>'
       :'<li>Öffne Pista in <strong>Chrome oder Edge</strong>.</li><li>Nutze das Installationssymbol in der Adressleiste oder den Menüpunkt <strong>App installieren</strong>.</li><li>Auf dem iPhone: <strong>Safari → Teilen → Zu Home-Bildschirm hinzufügen</strong>.</li>';
-  openModal('Pista als Web-App nutzen',`<p>Einmal installieren, danach über das Pista-Symbol öffnen.</p><ol class="app-install-steps">${steps}</ol><p class="notice">Neue Versionen über <strong>Einstellungen → Nach Updates suchen</strong> laden. Haken und Notizen bleiben beim Update erhalten.</p><div class="modal-actions"><button class="primary full" data-action="data">Zurück zu den Einstellungen</button></div>`,'WEB-APP');
+  openModal('Pista als Web-App nutzen',`<p>Einmal installieren, danach über das Pista-Symbol öffnen.</p><ol class="app-install-steps">${steps}</ol><p class="notice">Für neue Versionen unter <strong>Einstellungen → Aktualisieren</strong> tippen. Haken und Notizen werden automatisch gesichert und bleiben erhalten.</p><div class="modal-actions"><button class="primary full" data-action="data">Zurück zu den Einstellungen</button></div>`,'WEB-APP');
 }
 async function installApp() {
   try {if(await pwa.install()==='unavailable')openInstallHelp();}
   catch {openInstallHelp();}
 }
-function applyAppUpdate() {
+function prepareAppUpdate() {
   state=latest();
-  if(memoryOnly||corruptRaw!==null||storageRemoved){toast('Bitte zuerst deine Daten sichern. Solange das Speichern blockiert ist, wird die App nicht neu geladen.');return;}
+  if(memoryOnly||corruptRaw!==null||storageRemoved){toast('Bitte zuerst deine Daten sichern. Solange das Speichern blockiert ist, wird die App nicht neu geladen.');return false;}
   try{
     const raw=localStorage.getItem(STORAGE_KEY);
     if(raw===null)throw new Error('Missing training state.');
     localStorage.setItem('pista.before-app-update.v1',raw);
-  }catch{storageWarning('Das Update wartet: Dein Stand konnte nicht zusätzlich gesichert werden. Bitte eine Sicherung herunterladen und freien Browserspeicher prüfen.');return;}
+  }catch{storageWarning('Das Update wartet: Dein Stand konnte nicht zusätzlich gesichert werden. Bitte eine Sicherung herunterladen und freien Browserspeicher prüfen.');return false;}
+  return true;
+}
+function applyAppUpdate() {
+  if(!prepareAppUpdate())return;
   void pwa.applyUpdate();
 }
 function openData() {

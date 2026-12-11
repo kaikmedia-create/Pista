@@ -93,7 +93,7 @@ def prepare_releases(parent):
         assert hashlib.sha256((previous / relative).read_bytes()).hexdigest() == digest
 
     release = json.loads((ROOT / 'version.json').read_text())
-    assert release['version'] == '3.8.0', 'Build the v3.8 release before running this suite'
+    assert release['version'] == '3.8.1', 'Build the v3.8.1 release before running this suite'
     assert release['id'] != OLD_RELEASE_ID
     current = parent / 'current' / 'Pista'
     for relative in set(release['assets']) | {'version.js', 'version.json', 'sw.js'}:

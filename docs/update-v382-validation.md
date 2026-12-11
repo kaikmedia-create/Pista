@@ -1,7 +1,7 @@
 # Pista 3.8.2: distance hill update validation
 
 Validated on 11 December 2026 for release
-`d0eac8835e2c807bfeea86093e408aba5ec7cbb57b0ed3b9822452680717fab1`.
+`0df5a5347c211ac4681a3738af3e8f1c09f974278808e70a060885a799e7e890`.
 
 The published predecessor is commit
 `64b24bc39ae0fbd68df3f1eb8da163e499da2c64` (3.8.1, plan revision 5).
@@ -10,7 +10,7 @@ The new plan uses revision 6 while retaining schema version 1 and every workout/
 ## Result before pushing
 
 `npm run check` passed: all JavaScript files parse and all 18 release assets match the generated metadata.
-`npm test` passed **151 tests, zero failures**.
+`npm test` passed **152 tests, zero failures**.
 All seven browser suites passed **107 recorded checks, zero failures** across Chromium and WebKit.
 
 | Browser suite | Passed |
@@ -51,7 +51,7 @@ The new browser suite restores the actual 3.8.1 files from Git history and verif
 
 The original revision-5 backup remains unchanged. The automatic pre-update snapshot and revision-6 backup preserve the exact previous storage bytes. An old second tab can save a note after the update without replacing the new plan. Protected completed hills retain their old prescription, and offline reload preserves the migrated plan and progress.
 
-The browser checks verify exact distance labels, walking-recovery wording and weekly sums on mobile/desktop and in a downloaded A4 PDF. Text boundaries, pagination and representative rendered views were checked. The established failure tests still block unsafe reloads when a snapshot, migration backup or primary state write fails.
+The browser checks verify exact distance labels, walking-recovery wording and weekly sums on mobile/desktop and in downloaded A4 PDFs. The December month export also uses the updated whole-week goal when the actual 2 January hill lies outside the selected month; a separate Node regression reproduced the old stale goal before the fix. Text boundaries, pagination and representative rendered views were checked. The established failure tests still block unsafe reloads when a snapshot, migration backup or primary state write fails.
 
 ## Release gate
 

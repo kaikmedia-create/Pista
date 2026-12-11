@@ -1,6 +1,6 @@
 globalThis.PISTA_RELEASE = {
   "version": "3.8.2",
-  "id": "d0eac8835e2c807bfeea86093e408aba5ec7cbb57b0ed3b9822452680717fab1",
+  "id": "0df5a5347c211ac4681a3738af3e8f1c09f974278808e70a060885a799e7e890",
   "assets": {
     "index.html": "ecd15d367b91cfdded33794845bfedd738a81e4958925013cd62fcc29939760c",
     "styles.css": "468970ff5270c9ec9f2e4e7da912cef0480ff8d65b658749bec5ad343d6f735b",
@@ -10,7 +10,7 @@ globalThis.PISTA_RELEASE = {
     "core.js": "858b6b4359e37e071856b6ca7b0531b2c8bd2931c5b62d9edfcbcfde2ae03edb",
     "tracker-view.js": "9cb70fec5805cbaf6a05b5de46be7a1ed8f509ea8e59d7d8dcfc4aa721409679",
     "training-plan.js": "eebedf416d0987beb3269c0e0177a54197e8652e6466d7679128c7c901160244",
-    "pdf.js": "f9d2461e288cbc198570b4432e8fb7a188d0b554a6a120998025c1f620d0ec32",
+    "pdf.js": "f2daf071a4d25bdaad981290bcd53282041a97db44b2a7fc9002f6434717e933",
     "pwa.js": "377ead4819707a4d6f36e9f647a2a34e83c31385f3a9b91560361e3adfce1e9b",
     "github-backup.js": "e1067fe543757a3cd63af39956a756bc25b40c19b6205e001bf345bffd58ae13",
     "intervals-sync.js": "7da7b2db2eebf646ad59629645b82aa977d37dfb45c5e74c0fb06297d09ce21a",

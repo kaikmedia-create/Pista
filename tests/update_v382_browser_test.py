@@ -235,6 +235,24 @@ def check_ui_pdf(page, engine):
     assert not re.search(r'8[-\s]*(?:Sek\.|Sekunden|s\b)', text), 'PDF weekly goals must follow the actual migrated hill session'
     assert 'PRIVATE_V382' not in text
     close_dialog(page)
+
+    # December ends before the January 2 hill session. Its partial final week
+    # must still use that week's actual migrated quality-session goal, rather
+    # than the intentionally preserved metadata of December 28–31.
+    page.locator('main [data-action="export"]').click()
+    page.locator('input[name="pdf-layout"][value="checklist"]').check()
+    page.locator('input[name="pdf-mode"][value="month"]').check()
+    page.locator('#pdf-date').fill('2026-12-01')
+    page.locator('#pdf-details').uncheck()
+    with page.expect_download() as download:
+        page.locator('[data-action="export-pdf"]').click()
+    month_path = OUT / f'{engine}-v382-december-month.pdf'
+    download.value.save_as(month_path)
+    month_text = verify_pdf(month_path)
+    assert re.search(r'5\s*[×x]\s*0,04\s*km', month_text), 'The December export must use the January 2 hill goal for the shared week'
+    assert not re.search(r'8[-\s]*(?:Sek\.|Sekunden|s\b)', month_text), 'A partial exported week must not restore stale timed hill goals'
+    assert 'PRIVATE_V382' not in month_text
+    close_dialog(page)
     page.locator('nav:visible [data-view="plan"]').click()
 
 
@@ -301,7 +319,7 @@ def run_upgrade(browser, engine, server, url, previous, current, release):
         passed(engine + ': an unchanged old tab saves its note without losing the revised distances or forcing a reload')
 
         check_ui_pdf(page, engine)
-        passed(engine + ': exact kilometre totals and walking recoveries agree on mobile, desktop and the downloaded A4 PDF')
+        passed(engine + ': exact kilometre totals agree on mobile, desktop, weekly and partial-week monthly A4 PDFs')
         wait_for_settled_update(page)
         preserved_raw = raw(page)
         context.set_offline(True)

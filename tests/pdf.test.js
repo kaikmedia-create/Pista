@@ -146,6 +146,18 @@ test('a selected month excludes sessions outside it; empty whole plans still exp
   assert.match(pdfText(empty),/kein Training geplant/);
 });
 
+test('a partial calendar month uses the actual whole-week interval goal without exporting the outside workout',()=>{
+  const state=fixture();
+  for(const w of state.plan.workouts)if(w.date>='2026-12-28'&&w.date<='2027-01-03')w.weekGoal='ALT: 5 x 8 Sek. bergauf';
+  const hill=state.plan.workouts.find(w=>w.date==='2027-01-02');
+  hill.runKind='interval';hill.weekGoal='NEU: 5 x 0,04 km bergauf';
+  const before=JSON.stringify(state);
+  const text=pdfText(createTrainingPDF(state,'month','2026-12-28',{layout:'checklist',details:false}));
+  assert.match(text,/NEU: 5 x 0,04 km bergauf/);
+  assert.doesNotMatch(text,/ALT: 5 x 8 Sek\.|B: Laufen und Kraft 8/);
+  assert.equal(JSON.stringify(state),before);
+});
+
 test('long exercise lists paginate with the workout identity on continuation pages',()=>{
   const state=fixture();state.plan.workouts=[state.plan.workouts[2]];
   state.plan.workouts[0].steps=Array.from({length:25},(_,i)=>({id:'step-'+i,title:'Exercise '+i,details:'Controlled movement and enough rest. '.repeat(15)}));
